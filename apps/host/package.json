@@ -22,7 +22,7 @@
     "@sentry/nextjs": "^8.42.0",
     "better-auth": "^1.7.7",
     "next": "^15.5.29",
-    "next-intl": "^3.26.3",
+    "next-intl": "^4.9.2",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

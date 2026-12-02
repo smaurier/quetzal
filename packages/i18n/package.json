@@ -18,7 +18,7 @@
     "prebuild": "pnpm merge"
   },
   "dependencies": {
-    "next-intl": "^3.26.3"
+    "next-intl": "^4.9.2"
   },
   "devDependencies": {
     "@quetzal/config": "workspace:*",
