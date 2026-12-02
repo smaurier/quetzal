@@ -19,7 +19,7 @@
     "@quetzal/db": "workspace:*",
     "@quetzal/i18n": "workspace:*",
     "@quetzal/ui": "workspace:*",
-    "@sentry/nextjs": "^8.42.0",
+    "@sentry/nextjs": "^10.78.0",
     "better-auth": "^1.7.7",
     "next": "^15.5.29",
     "next-intl": "^4.9.2",
