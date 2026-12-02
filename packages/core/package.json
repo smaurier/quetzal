@@ -26,8 +26,8 @@
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
-    "@nestjs/common": "^10.4.15",
-    "@nestjs/event-emitter": "^2.1.1",
+    "@nestjs/common": "^11.1.18",
+    "@nestjs/event-emitter": "^3.1.0",
     "eventemitter2": "^6.4.9",
     "jose": "^5.9.6",
     "pino": "^9.5.0",

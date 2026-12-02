@@ -75,6 +75,6 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
       .apply(RequestIdMiddleware, JwtAuthMiddleware, TenantMiddleware)
-      .forRoutes('*');
+      .forRoutes('{*splat}');
   }
 }
