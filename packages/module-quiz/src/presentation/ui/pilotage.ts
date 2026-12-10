@@ -144,3 +144,17 @@ export function cleErreurDeCommande(statut: number, corps: unknown): CleErreur {
 export function cleErreurDeSalle(raison: string): CleErreur {
   return raison === 'SessionNotFoundError' ? 'errorNotFound' : 'errorGeneric';
 }
+
+/**
+ * L'adresse que porte le QR. `null` tant que le locataire n'est pas connu : la
+ * page d'entrée invite l'exige en query, sans quoi elle rend une page morte.
+ */
+export function adresseDEntree(input: {
+  origin: string;
+  sessionId: string;
+  tenantId: string | null | undefined;
+}): string | null {
+  const { origin, sessionId, tenantId } = input;
+  if (tenantId === null || tenantId === undefined) return null;
+  return `${origin}/j/quiz/${encodeURIComponent(sessionId)}?${new URLSearchParams({ tenantId }).toString()}`;
+}

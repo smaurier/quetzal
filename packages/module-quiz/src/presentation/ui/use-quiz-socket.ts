@@ -11,6 +11,8 @@ import {
 
 export interface QuizSocketState extends EtatQuiz {
   socket: Socket | null;
+  /** Envoie une réponse et efface ce qui concernait l'envoi d'avant. */
+  repondre: (message: unknown) => void;
 }
 
 /**
@@ -68,5 +70,10 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
     };
   }, [options.sessionId, options.guestToken]);
 
-  return { ...etat, socket: socketRef.current };
+  function repondre(message: unknown): void {
+    dispatch({ type: 'answer-sent' });
+    socketRef.current?.emit('answer', message);
+  }
+
+  return { ...etat, socket: socketRef.current, repondre };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   actionPrincipale,
+  adresseDEntree,
   cleErreurDeCommande,
   cleErreurDeSalle,
   apresFermeture,
@@ -214,5 +215,30 @@ describe('cleErreurDeSalle', () => {
 
   it('rend un message generique pour toute autre raison', () => {
     expect(cleErreurDeSalle('InternalError')).toBe('errorGeneric');
+  });
+});
+
+describe('adresseDEntree', () => {
+  /**
+   * La page d'entree invite exige `tenantId` en query (apps/host/src/app/j/) :
+   * sans lui, elle rend une page morte. Pas d'adresse du tout vaut mieux qu'un
+   * QR qui envoie toute la classe sur une erreur.
+   */
+  it('ne rend aucune adresse tant que le locataire n est pas connu', () => {
+    expect(adresseDEntree({ origin: 'https://q.test', sessionId: 's1', tenantId: null })).toBeNull();
+    expect(adresseDEntree({ origin: 'https://q.test', sessionId: 's1', tenantId: undefined })).toBeNull();
+  });
+
+  it('vise la page d entree invite du quiz, locataire en query', () => {
+    expect(adresseDEntree({ origin: 'https://q.test', sessionId: 's1', tenantId: 'org-1' })).toBe(
+      'https://q.test/j/quiz/s1?tenantId=org-1',
+    );
+  });
+
+  /** Un identifiant Better-Auth est opaque : rien ne garantit qu'il soit sur dans une URL. */
+  it('encode le locataire et la seance', () => {
+    expect(adresseDEntree({ origin: 'https://q.test', sessionId: 's 1', tenantId: 'a&b=c' })).toBe(
+      'https://q.test/j/quiz/s%201?tenantId=a%26b%3Dc',
+    );
   });
 });

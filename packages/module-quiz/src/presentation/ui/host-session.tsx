@@ -1,12 +1,14 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiClient } from '@quetzal/core/client';
+import { toDataURL } from 'qrcode';
+import { apiClient, getCurrentTenantId } from '@quetzal/core/client';
 import { Button, Card, Input, Label } from '@quetzal/ui';
 import { labelDuParticipant } from '../../domain/participant-label.js';
 import { Countdown } from './countdown.js';
 import {
   actionPrincipale,
+  adresseDEntree,
   cleErreurDeCommande,
   cleErreurDeSalle,
   apresFermeture,
@@ -59,6 +61,44 @@ export default function HostSession(props: Props) {
   const suiviDesFermetures = useRef<SuiviDesFermetures>(SUIVI_VIDE);
   const [zeroAtteintPour, setZeroAtteintPour] = useState<string | null>(null);
   const [renommage, setRenommage] = useState<Record<string, string>>({});
+  const [tenantId, setTenantId] = useState<string | null | undefined>(undefined);
+  const [qr, setQr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let annule = false;
+    void getCurrentTenantId().then((id) => {
+      if (!annule) setTenantId(id);
+    });
+    return () => {
+      annule = true;
+    };
+  }, []);
+
+  const adresse =
+    sessionId === undefined || typeof window === 'undefined'
+      ? null
+      : adresseDEntree({ origin: window.location.origin, sessionId, tenantId });
+
+  // Grand et avec une marge large : lu depuis le fond d'une classe, une zone
+  // de silence trop fine rend le flashage peu fiable (même choix que le loto).
+  useEffect(() => {
+    if (adresse === null) {
+      setQr(null);
+      return;
+    }
+    let annule = false;
+    toDataURL(adresse, { margin: 4, width: 512 })
+      .then((url) => {
+        if (!annule) setQr(url);
+      })
+      // Sans QR, l'adresse affichée reste : rien à dire de plus à l'écran.
+      .catch(() => {
+        if (!annule) setQr(null);
+      });
+    return () => {
+      annule = true;
+    };
+  }, [adresse]);
 
   /**
    * ⛔ Une commande à la fois. Un double appui sur « suivante » sauterait une
@@ -161,9 +201,28 @@ export default function HostSession(props: Props) {
           `ouverte` (spec § 5.4), l'afficher avant enverrait la classe sur un
           refus. En grand et en chasse fixe : il est lu de loin, projeté. */}
       {session.status === 'ouverte' && (
-        <p className="text-center font-mono text-6xl font-bold tracking-widest" data-testid="join-code">
-          {t('joinCode', { code: session.joinCode })}
-        </p>
+        <div className="flex flex-col items-center gap-4">
+          <p className="text-center font-mono text-6xl font-bold tracking-widest" data-testid="join-code">
+            {t('joinCode', { code: session.joinCode })}
+          </p>
+          {adresse !== null && (
+            <p className="break-all text-center text-muted-foreground" data-testid="join-url">
+              {adresse}
+            </p>
+          )}
+          {qr !== null && (
+            <img
+              src={qr}
+              // Vide : l'adresse exacte qu'il encode est lisible juste au-dessus,
+              // et l'annoncer deux fois n'apporte rien à qui ne vise pas de caméra.
+              alt=""
+              width={512}
+              height={512}
+              className="h-72 w-72"
+              data-testid="join-qr"
+            />
+          )}
+        </div>
       )}
 
       <div role="group" aria-label={t('actions')} className="flex flex-wrap gap-4">

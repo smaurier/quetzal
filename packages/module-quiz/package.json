@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit --project tsconfig.typecheck.json",
     "lint": "eslint src",
     "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "seed": "node --env-file-if-exists=../../.env.local --import tsx scripts/seed-quiz.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.18",
@@ -26,6 +27,7 @@
     "zod": "^4.6.6",
     "react": "^19.0.0",
     "next-intl": "^4.9.2",
+    "qrcode": "^1.5.4",
     "@quetzal/core": "workspace:*",
     "@quetzal/db": "workspace:*",
     "@quetzal/ui": "workspace:*"
@@ -33,7 +35,9 @@
   "devDependencies": {
     "@prisma/client": "^6.19.3",
     "@quetzal/config": "workspace:*",
+    "@types/qrcode": "^1.5.5",
     "@types/react": "^19.0.2",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^7.3.7",
     "vitest": "^4.1.12",

@@ -31,4 +31,5 @@ export const clientManifest: ClientModuleManifest = {
     visibleTo: ['owner', 'creator'],
     order: 30,
   },
+  guestJoinComponent: () => import('./presentation/ui/guest-play.js'),
 };

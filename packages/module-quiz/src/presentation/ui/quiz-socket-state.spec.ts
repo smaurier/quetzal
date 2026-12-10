@@ -191,3 +191,59 @@ describe('reduireQuiz', () => {
     expect(apres({ type: 'join-failed', payload: { reason: 'SessionNotFoundError' } }).error).toBe('SessionNotFoundError');
   });
 });
+
+/**
+ * Relecture du 10/12 : `question-opened` se perd si le wifi coupe pendant
+ * que l'animatrice passe a la suite. La reconnexion apporte alors N+1 par
+ * `state`, et le « Juste » de N restait affiche sur N+1, avant toute reponse.
+ */
+describe('reduireQuiz, reconnexion et renvoi', () => {
+  it('efface le resultat et le refus quand la reconnexion apporte une autre question', () => {
+    const etat = apres(
+      { type: 'question-opened', payload: question({ sessionQuestionId: 'q1', rank: 1 }), recuA: 0 },
+      { type: 'answer-result', payload: { isCorrect: true, points: 1100, dansLaGrace: false } },
+      { type: 'answer-refused', payload: { reason: 'AlreadyAnsweredError' } },
+      {
+        type: 'state',
+        payload: { session: session(), participantId: 'p1', question: question({ sessionQuestionId: 'q2', rank: 2 }), restantMs: 10_000 },
+        recuA: 0,
+      });
+
+    expect(etat.result).toBeNull();
+    expect(etat.refusal).toBeNull();
+  });
+
+  /** Entre deux questions, rien ne dit que la derniere fermee est encore celle du resultat. */
+  it('efface le resultat quand la reconnexion arrive sans question ouverte', () => {
+    const etat = apres(
+      { type: 'question-opened', payload: question({ sessionQuestionId: 'q1', rank: 1 }), recuA: 0 },
+      { type: 'answer-result', payload: { isCorrect: true, points: 1100, dansLaGrace: false } },
+      { type: 'state', payload: { session: session(), participantId: 'p1', question: null, restantMs: null }, recuA: 0 });
+
+    expect(etat.result).toBeNull();
+  });
+
+  it('garde le resultat quand la reconnexion rend la meme question', () => {
+    const etat = apres(
+      { type: 'question-opened', payload: question({ sessionQuestionId: 'q1', rank: 1 }), recuA: 0 },
+      { type: 'answer-result', payload: { isCorrect: true, points: 1100, dansLaGrace: false } },
+      { type: 'state', payload: { session: session(), participantId: 'p1', question: question({ sessionQuestionId: 'q1' }), restantMs: 5_000 }, recuA: 0 });
+
+    expect(etat.result?.isCorrect).toBe(true);
+  });
+
+  /**
+   * Un renvoi apres un refus de forme laissait le refus en place : un second
+   * appui partait aussi, et l'ecran finissait par montrer « Juste » et « Tu as
+   * deja repondu » ensemble. L'envoi efface ce qui concernait l'envoi d'avant.
+   */
+  it('efface le refus et le resultat a chaque envoi', () => {
+    const etat = apres(
+      { type: 'question-opened', payload: question(), recuA: 0 },
+      { type: 'answer-refused', payload: { reason: 'InvalidAnswerError' } },
+      { type: 'answer-sent' });
+
+    expect(etat.refusal).toBeNull();
+    expect(etat.result).toBeNull();
+  });
+});

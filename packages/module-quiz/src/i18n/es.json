@@ -99,6 +99,37 @@
       },
       "countdown": {
         "secondsLeft": "{count, plural, one {# segundo restante} other {# segundos restantes}}"
+      },
+      "play": {
+        "retry": "Volver a la entrada",
+        "connecting": "Conectando con la sesión",
+        "waiting": "Espera a que aparezca la pregunta",
+        "questionOf": "Pregunta {rank} de {total}",
+        "closed": "La pregunta está cerrada",
+        "finished": "La sesión ha terminado",
+        "playingAs": "Juegas como {label}",
+        "answerChoice": "Elige una respuesta",
+        "answerTyped": "Escribe tu respuesta",
+        "optionN": "Opción {rank}",
+        "send": "Enviar",
+        "sent": "Respuesta enviada",
+        "correct": "Correcto",
+        "wrong": "Incorrecto",
+        "inGrace": "Aceptada justo a tiempo",
+        "tooLate": "Demasiado tarde para esta pregunta",
+        "alreadyAnswered": "Ya respondiste a esta pregunta",
+        "invalidAnswer": "Tu respuesta no se envió. Inténtalo de nuevo.",
+        "yourScore": "Tu puntuación: {score, plural, one {# punto} other {# puntos}}",
+        "podium": "Clasificación",
+        "podiumLine": "{label}: {score, plural, one {# punto} other {# puntos}}",
+        "podiumLineYou": "{label} (tú): {score, plural, one {# punto} other {# puntos}}",
+        "error": {
+          "notOpen": "Esta sesión no acepta participantes por ahora. Avisa a tu profesora.",
+          "notFound": "Esta sesión no existe",
+          "full": "La sesión está completa. Avisa a tu profesora.",
+          "invalidName": "Este apodo no es válido. Elige otro.",
+          "generic": "No se puede continuar por ahora. Avisa a tu profesora."
+        }
       }
     }
   }
