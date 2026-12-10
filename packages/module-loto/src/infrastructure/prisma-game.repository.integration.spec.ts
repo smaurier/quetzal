@@ -13,7 +13,7 @@ function inTenant<T>(tenantId: string, userId: string, fn: () => Promise<T>): Pr
   });
 }
 
-const SETTINGS = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null } as const;
+const SETTINGS = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true } as const;
 
 describe('PrismaGameRepository (intégration)', () => {
   beforeAll(async () => { await ensureTestPostgres(); });
@@ -41,6 +41,18 @@ describe('PrismaGameRepository (intégration)', () => {
 
     const byCode = await inTenant(tenantId, ownerId, () => games.findByJoinCode('ABC234'));
     expect(byCode?.id).toBe(game.id);
+  });
+
+  /** Issue #107 : le réglage survit à l'aller-retour en base, dans les deux sens. */
+  it('relit le masquage des noms tel qu il a ete ecrit', async () => {
+    const { tenantId, ownerId, games, deck } = await aGame();
+    const masquee = await inTenant(tenantId, ownerId, () =>
+      games.create({ deckId: deck.id, createdBy: ownerId, joinCode: 'MSQ234', settings: { ...SETTINGS, showCardNames: false } }));
+
+    const relue = await inTenant(tenantId, ownerId, () => games.findByJoinCode('MSQ234'));
+    expect(masquee.settings.showCardNames).toBe(false);
+    expect(relue?.settings.showCardNames).toBe(false);
+    expect((await inTenant(tenantId, ownerId, () => games.findByJoinCode('ABC234')))?.settings.showCardNames).toBe(true);
   });
 
   it('retype status et pattern au lieu de rendre des chaînes nues', async () => {
@@ -248,7 +260,7 @@ describe('PrismaGameRepository (intégration)', () => {
         deckId: deck.id,
         createdBy: ownerId,
         joinCode: 'LANG01',
-        settings: { patterns: ['linea'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: 'es' },
+        settings: { patterns: ['linea'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: 'es', showCardNames: true },
       }),
     );
 
@@ -269,7 +281,7 @@ describe('PrismaGameRepository (intégration)', () => {
         deckId: deck.id,
         createdBy: ownerId,
         joinCode: 'LANG02',
-        settings: { patterns: ['linea'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null },
+        settings: { patterns: ['linea'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null, showCardNames: true },
       }),
     );
 
@@ -291,7 +303,7 @@ describe('PrismaGameRepository (intégration)', () => {
         deckId: deck.id,
         createdBy: ownerId,
         joinCode: 'FIG001',
-        settings: { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null },
+        settings: { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null, showCardNames: true },
       }),
     );
 
@@ -313,7 +325,7 @@ describe('PrismaGameRepository (intégration)', () => {
         deckId: deck.id,
         createdBy: ownerId,
         joinCode: 'FIG002',
-        settings: { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null },
+        settings: { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null, showCardNames: true },
       }),
     );
 
@@ -359,7 +371,7 @@ describe('PrismaGameRepository (intégration)', () => {
         deckId: deck.id,
         createdBy: ownerId,
         joinCode: 'FIG003',
-        settings: { patterns: ['llena', 'linea'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null },
+        settings: { patterns: ['llena', 'linea'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null, showCardNames: true },
       }),
     );
 
@@ -385,7 +397,7 @@ describe('PrismaGameRepository (intégration)', () => {
         deckId: deck.id,
         createdBy: ownerId,
         joinCode: 'FIG004',
-        settings: { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null },
+        settings: { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null, showCardNames: true },
       }),
     );
 
