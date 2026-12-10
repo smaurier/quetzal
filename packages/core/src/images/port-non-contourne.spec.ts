@@ -26,8 +26,9 @@ import { describe, it, expect } from 'vitest';
  */
 
 const racineNoyau = fileURLToPath(new URL('..', import.meta.url));
-// Les DEUX tables pendant la bascule de #81 : l'ancienne et celle du noyau.
-const TABLES = ['loto_CardImage', 'moduleImage'] as const;
+// #81, étape 3 : l'adaptateur ne touche plus l'ancienne `loto_CardImage`,
+// que l'étape 4 supprime.
+const TABLES = ['moduleImage'] as const;
 // ⚠️ Limite de mot obligatoire, et c est une mutation qui l a montre : chercher
 // `loto_CardImage` en sous-chaine trouve aussi `loto_CardImageX`, donc renommer
 // la table laissait ce test vert. Un garde-fou contre la vacuite qui etait
