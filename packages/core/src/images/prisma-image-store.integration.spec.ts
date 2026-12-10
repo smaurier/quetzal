@@ -204,7 +204,10 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
         data: { id: deckId, name: 'Jeu gardé', isTemplate: false, createdBy: ownerId },
       });
       await prisma.loto_Card.createMany({
-        data: [{ id: newId(), deckId, rank: 1, label: 'El gallo', imageId: partagee.id }],
+        // ⛔ L'EMPREINTE, comme le produit (`imageId: stored.contentHash` dans les
+        // deux contrôleurs d'images). Cette fixture référençait `partagee.id` :
+        // le test passait, et le ramassage effaçait toute image en prod (#137).
+        data: [{ id: newId(), deckId, rank: 1, label: 'El gallo', imageId: partagee.contentHash }],
       });
     });
 
@@ -289,7 +292,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
 
     const voisin: ImageReferenceProvider = {
       async referencedImageIds() {
-        return [gardee.id];
+        return [gardee.contentHash];
       },
     };
     const store = new PrismaCardImageStore([voisin]);
@@ -349,7 +352,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
     };
     const secondQuiReference: ImageReferenceProvider = {
       async referencedImageIds() {
-        return [gardee.id];
+        return [gardee.contentHash];
       },
     };
     const store = new PrismaCardImageStore([premierSansRien, secondQuiReference]);
