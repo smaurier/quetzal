@@ -55,6 +55,21 @@ class SessionsAuxIndexToujoursPris extends FakeSessionRepository {
   }
 }
 
+/** L'index visé est pris `pertes` fois de suite, puis la place se libère. */
+class SessionsOuLaCourseEstPerdue extends FakeSessionRepository {
+  essais = 0;
+
+  constructor(private readonly pertes: number) {
+    super();
+  }
+
+  override async ajouterParticipant(input: NouveauParticipant): Promise<Participant> {
+    this.essais += 1;
+    if (this.essais <= this.pertes) throw new ParticipantIndexTakenError(input.participantIndex);
+    return super.ajouterParticipant(input);
+  }
+}
+
 class SessionsEnPanne extends FakeSessionRepository {
   appels = 0;
   readonly panne = new Error('base injoignable');
@@ -266,15 +281,32 @@ describe('JoinSessionUseCase', () => {
       expect(participants?.[0]?.memberNames).toEqual(['Rival', 'Ana']);
     });
 
-    it('abandonne apres dix essais en relancant le dernier refus', async () => {
+    /**
+     * ⛔ Issue #82, MESURÉ le 10/12 : à 40 téléphones lancés d'un coup, 12
+     * entraient et 28 étaient refusés. Ce qui se dispute l'index, ce sont les
+     * CRÉATIONS de participants, au plus `maxParticipants` : dix essais fixes
+     * ne pouvaient pas suffire. Même défaut, même remède que le loto (#32).
+     */
+    it('abandonne apres plafond plus marge essais, en relancant le dernier refus', async () => {
       const { useCase, sessions } = build(new SessionsAuxIndexToujoursPris());
       sessions.add(sessionOf({ status: 'ouverte', maxParticipants: 6, participants: [] }));
 
       const echec = useCase.execute({ sessionId: 'session-1', guestId: 'g-1', displayName: 'Ana' });
 
       await expect(echec).rejects.toBeInstanceOf(ParticipantIndexTakenError);
-      expect(sessions.refus).toHaveLength(10);
-      await expect(echec).rejects.toBe(sessions.refus[9]);
+      expect(sessions.refus).toHaveLength(9);
+      await expect(echec).rejects.toBe(sessions.refus[8]);
+    });
+
+    it('fait entrer un eleve qui a perdu la course contre tous les autres', async () => {
+      const sessions = new SessionsOuLaCourseEstPerdue(39);
+      const { useCase } = build(sessions);
+      sessions.add(sessionOf({ status: 'ouverte', maxParticipants: 40, participants: [] }));
+
+      await expect(useCase.execute({ sessionId: 'session-1', guestId: 'g-1', displayName: 'Ana' })).resolves.toMatchObject({
+        retour: false,
+      });
+      expect(sessions.essais).toBe(40);
     });
 
     it('laisse remonter intacte toute autre erreur, sans retenter', async () => {
