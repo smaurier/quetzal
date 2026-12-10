@@ -26,8 +26,8 @@ class RecordingBus implements EventBus {
 }
 
 const DEUX_PARTICIPANTS = [
-  { id: 'p-1', participantIndex: 1, name: null, score: 0, memberNames: ['Ana'] },
-  { id: 'p-2', participantIndex: 2, name: null, score: 0, memberNames: ['Bea'] },
+  { id: 'p-1', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Ana'] },
+  { id: 'p-2', participantIndex: 2, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Bea'] },
 ];
 
 function q1Ouverte(overrides: Partial<FrozenQuestion> = {}): FrozenQuestion {
@@ -393,7 +393,7 @@ describe('AnswerQuestionUseCase, recevabilite', () => {
       joinCode: 'ZZZZ9999',
       status: 'en-cours',
       questions: [],
-      participants: [{ id: 'p-9', participantIndex: 1, name: null, score: 0, memberNames: ['Zoe'] }],
+      participants: [{ id: 'p-9', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Zoe'] }],
     }));
 
     await expect(

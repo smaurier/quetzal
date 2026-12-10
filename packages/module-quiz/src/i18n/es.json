@@ -72,6 +72,8 @@
         "reportColCorrect": "Correctas",
         "reportColAnswered": "Respuestas",
         "reportColMissing": "Sin respuesta",
+        "reportColQuestions": "Preguntas",
+        "reportPresenceNote": "Una pregunta jugada antes de la llegada de un participante no cuenta para él: ni correcta, ni incorrecta, ni sin respuesta.",
         "reportColName": "Participante",
         "reportColScore": "Puntuación",
         "reportColWrong": "Incorrectas",

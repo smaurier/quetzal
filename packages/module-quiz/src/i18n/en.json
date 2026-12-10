@@ -70,6 +70,8 @@
         "reportColCorrect": "Correct",
         "reportColAnswered": "Answers",
         "reportColMissing": "No answer",
+        "reportColQuestions": "Questions",
+        "reportPresenceNote": "A question played before a participant joined does not count for them: neither correct, wrong nor unanswered.",
         "reportColName": "Participant",
         "reportColScore": "Score",
         "reportColWrong": "Wrong",

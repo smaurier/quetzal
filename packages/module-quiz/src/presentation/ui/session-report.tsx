@@ -104,6 +104,7 @@ export default function SessionReport(props: Props) {
                     « faux » donnerait un diagnostic faux, sur le seul écran
                     qu'Elda regarde après la séance. */}
                 <th scope="col">{t('reportColMissing')}</th>
+                <th scope="col">{t('reportColQuestions')}</th>
               </tr>
             </thead>
             <tbody data-testid="report-classement">
@@ -114,11 +115,17 @@ export default function SessionReport(props: Props) {
                   <td>{ligne.correctCount}</td>
                   <td>{ligne.wrongCount}</td>
                   <td>{ligne.missingCount}</td>
+                  <td>{ligne.questionCount}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {/* La règle de #124 dite à Elda : sinon une colonne « Questions » qui
+            varie d'un élève à l'autre se lit comme une erreur. */}
+        <p className="text-muted-foreground" data-testid="report-presence-note">
+          {t('reportPresenceNote')}
+        </p>
       </section>
     </Card>
   );

@@ -373,6 +373,7 @@ export class FakeSessionRepository implements SessionRepository {
       name: null,
       score: 0,
       memberNames: [],
+      joinedAt: new Date(),
     };
     this.muter(input.sessionId, (session) => ({
       ...session,

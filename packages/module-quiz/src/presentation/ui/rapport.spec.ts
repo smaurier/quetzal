@@ -19,11 +19,12 @@ function corps(partiel: Record<string, unknown> = {}): Record<string, unknown> {
         prompt: 'Capitale du Mexique ?',
         answerCount: 3,
         correctCount: 2,
+        missingCount: 2,
         answers: [{ participantId: 'p1', authorGuestId: 'g1', isCorrect: true, elapsedMs: 900, points: 1200 }],
       },
     ],
     classement: [
-      { participantId: 'p1', label: 'Ana', score: 1200, correctCount: 1, wrongCount: 0, missingCount: 0 },
+      { participantId: 'p1', label: 'Ana', score: 1200, correctCount: 1, wrongCount: 0, missingCount: 0, questionCount: 1 },
     ],
     ...partiel,
   };
@@ -34,30 +35,20 @@ describe('lireRapport', () => {
     const rapport = lireRapport(corps());
     expect(rapport?.participantCount).toBe(5);
     expect(rapport?.classement).toEqual([
-      { participantId: 'p1', label: 'Ana', score: 1200, correctCount: 1, wrongCount: 0, missingCount: 0 },
+      { participantId: 'p1', label: 'Ana', score: 1200, correctCount: 1, wrongCount: 0, missingCount: 0, questionCount: 1 },
     ]);
   });
 
   /**
-   * ⛔ Une absence n'est pas une erreur : cinq participants, trois reponses
-   * dont deux justes, c'est UNE fausse et DEUX absences. Les nombres different
-   * expres : egaux, une absence calculee comme « reponses moins justes »
-   * passerait.
+   * ⛔ Issue #124 : les absences par question viennent de la ROUTE, qui sait
+   * qui etait present. Les recalculer ici (participants moins reponses)
+   * compterait absent un eleve arrive apres la question. Les nombres
+   * different expres : 5 participants, 3 reponses, mais 2 absents seulement.
    */
-  it('compte les participants sans reponse a chaque question', () => {
-    expect(lireRapport(corps())?.questions).toEqual([
+  it('lit les absences par question telles que la route les compte', () => {
+    expect(lireRapport(corps({ participantCount: 6 }))?.questions).toEqual([
       { sessionQuestionId: 'q1', rank: 1, prompt: 'Capitale du Mexique ?', answerCount: 3, correctCount: 2, missingCount: 2 },
     ]);
-  });
-
-  /** Defensif : quoi qu'il arrive aux comptes, une absence negative n'a aucun sens a l'ecran. */
-  it('ne compte jamais d absence negative', () => {
-    const rapport = lireRapport(
-      corps({
-        participantCount: 2,
-        questions: [{ sessionQuestionId: 'q1', rank: 1, prompt: 'p', answerCount: 3, correctCount: 3, answers: [] }],
-      }));
-    expect(rapport?.questions[0]?.missingCount).toBe(0);
   });
 
   /**

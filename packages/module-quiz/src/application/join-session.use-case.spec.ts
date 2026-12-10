@@ -188,8 +188,8 @@ describe('JoinSessionUseCase', () => {
       status: 'ouverte',
       maxParticipants: 6,
       participants: [
-        { id: 'p-1', participantIndex: 1, name: null, score: 0, memberNames: [] },
-        { id: 'p-7', participantIndex: 7, name: null, score: 0, memberNames: [] },
+        { id: 'p-1', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: [] },
+        { id: 'p-7', participantIndex: 7, name: null, score: 0, joinedAt: new Date(0), memberNames: [] },
       ],
     }));
 

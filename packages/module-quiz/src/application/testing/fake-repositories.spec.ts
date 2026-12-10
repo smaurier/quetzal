@@ -261,7 +261,7 @@ describe('FakeSessionRepository', () => {
       const repo = new FakeSessionRepository();
       repo.add(sessionOf({
         id: 's-1',
-        participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 2200, memberNames: ['Ana'] }],
+        participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 2200, joinedAt: new Date(0), memberNames: ['Ana'] }],
       }));
       const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
       const posee = repo.poserReponse(reponse(sqId, 'p-1'));
