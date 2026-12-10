@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { bearer, json } from './quiz-outils.js';
+import { banqueDeDeuxQuestions, bearer, json } from './quiz-outils.js';
 
 /**
  * Elda lance une séance depuis une banque, sans toucher à l'API, puis la
@@ -59,4 +59,59 @@ test('une séance se crée depuis sa banque et se retrouve dans la liste', async
   const ligne = page.getByTestId('quiz-sessions').locator('li', { hasText: nom });
   await expect(ligne).toHaveCount(1);
   await expect(ligne.locator(`a[href="/modules/quiz/sessions/${sessionId}"]`)).toBeVisible();
+});
+
+/**
+ * Relecture du 10/12 : après le succès du POST, `window.location.assign` ne
+ * décharge pas la page tout de suite, et le formulaire rendait la main dans
+ * son `finally`. Un second appui pendant le chargement (réseau ou poste lent)
+ * créait une seconde séance, orpheline.
+ *
+ * La navigation est RETENUE pour ouvrir cette fenêtre à coup sûr. ⚠️ Le
+ * second envoi, s'il existe, part après une lecture de jeton : on lui laisse
+ * une seconde avant de relâcher, puis on compte les séances de la banque.
+ */
+test('un second appui pendant la navigation ne crée pas une seconde séance', async ({ page }) => {
+  const auth = await bearer(page);
+  const deckId = await banqueDeDeuxQuestions(page, auth);
+  await page.goto(`/modules/quiz/${deckId}`);
+
+  let relacher: () => void = () => undefined;
+  const retenue = new Promise<void>((resolve) => {
+    relacher = resolve;
+  });
+  await page.route(/\/modules\/quiz\/sessions\/[^/]+$/, async (route) => {
+    await retenue;
+    await route.continue();
+  });
+
+  // Le second appui est planifié DANS la page, à la réponse du POST : une fois
+  // la navigation lancée, Playwright n'agit plus sur ce document (ni clic ni
+  // `evaluate`), alors que le code de la page, lui, tourne encore. Et un doigt
+  // ne lit pas `aria-disabled`.
+  await page.evaluate(() => {
+    const fetchDOrigine = window.fetch.bind(window);
+    let rejoue = false;
+    window.fetch = async (entree, init) => {
+      const reponse = await fetchDOrigine(entree, init);
+      const adresse = entree instanceof Request ? entree.url : String(entree);
+      if (!rejoue && init?.method === 'POST' && new URL(adresse, location.href).pathname === '/api/modules/quiz/sessions') {
+        rejoue = true;
+        setTimeout(() => {
+          const bouton = document.querySelector('[data-testid="create-session"]');
+          if (bouton instanceof HTMLElement) bouton.click();
+        }, 100);
+      }
+      return reponse;
+    };
+  });
+  await page.getByTestId('create-session').click();
+  await page.waitForTimeout(1_500);
+  relacher();
+  await page.waitForURL(/\/modules\/quiz\/sessions\/[^/]+$/);
+
+  const { sessions } = await json<{ sessions: { deckId: string | null }[] }>(
+    await page.request.get('/api/modules/quiz/sessions', { headers: auth }),
+    'lister les séances');
+  expect(sessions.filter((s) => s.deckId === deckId), 'une seule séance pour un appui réussi').toHaveLength(1);
 });
