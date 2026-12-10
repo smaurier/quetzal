@@ -19,6 +19,7 @@ export type CleEleve =
   | 'error.generic'
   | 'tooLate'
   | 'alreadyAnswered'
+  | 'teamAlreadyAnswered'
   | 'closed'
   | 'invalidAnswer';
 
@@ -38,12 +39,13 @@ export function cleErreurDEntree(raison: string): CleEleve {
   }
 }
 
-export function cleDeRefus(raison: string): CleEleve {
+/** En équipe (#83), « tu as déjà répondu » serait faux : c'est souvent un coéquipier. */
+export function cleDeRefus(raison: string, enEquipe = false): CleEleve {
   switch (raison) {
     case 'AnswerTooLateError':
       return 'tooLate';
     case 'AlreadyAnsweredError':
-      return 'alreadyAnswered';
+      return enEquipe ? 'teamAlreadyAnswered' : 'alreadyAnswered';
     case 'NoQuestionOpenError':
       return 'closed';
     case 'InvalidAnswerError':
@@ -64,7 +66,9 @@ const REFUS_DEFINITIFS: ReadonlySet<string> = new Set([
  * Tout autre refus n'a rien enregistré (forme, panne passagère) : il rend la
  * main. Sans refus, une réponse partie attend sa suite.
  */
-export function peutRepondre(envoye: boolean, refus: string | null): boolean {
+export function peutRepondre(envoye: boolean, refus: string | null, equipeJugee = false): boolean {
+  // #83 : le résultat arrive à tous les membres ; la première réponse de l'équipe compte.
+  if (equipeJugee) return false;
   if (!envoye) return true;
   return refus !== null && !REFUS_DEFINITIFS.has(refus);
 }

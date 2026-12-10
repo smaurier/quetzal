@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import {
-  ParticipantIndexTakenError,
-  SessionClosedToJoinError,
-  SessionFullError,
-  SessionNotFoundError,
-} from '../domain/errors.js';
+import { ParticipantIndexTakenError, SessionClosedToJoinError, SessionNotFoundError } from '../domain/errors.js';
+import { placerArrivant } from '../domain/repartition.js';
 import { peutRejoindre } from '../domain/session-status.js';
 import type { SessionRepository } from '../domain/ports/session.repository.js';
 
@@ -60,8 +56,20 @@ export class JoinSessionUseCase {
     }
 
     if (!peutRejoindre(session.status)) throw new SessionClosedToJoinError(session.status);
-    if (session.participants.length >= session.maxParticipants) {
-      throw new SessionFullError(session.maxParticipants);
+
+    // Spec D4 (#83) : au-delà du plafond, l'arrivant n'est plus refusé, il
+    // rejoint le participant le moins rempli. La première réponse de l'équipe
+    // compte (décision du 10/12, et la contrainte unique l'impose déjà).
+    const place = placerArrivant(
+      session.participants.map((p) => ({ id: p.id, participantIndex: p.participantIndex, memberCount: p.memberNames.length })),
+      session.maxParticipants);
+    if (place.kind === 'existant') {
+      const equipe = await this.sessions.ajouterMembre({
+        participantId: place.participantId,
+        guestId: input.guestId,
+        displayName: input.displayName,
+      });
+      return { participantId: equipe.id, participantIndex: equipe.participantIndex, retour: false };
     }
 
     // Le rang le plus haut plus un, et non le nombre de participants : les rangs

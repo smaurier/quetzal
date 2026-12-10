@@ -117,11 +117,26 @@ describe('cleDeRefus', () => {
   it('ne laisse jamais passer un nom de classe d erreur', () => {
     expect(cleDeRefus('InternalError')).toBe('error.generic');
   });
+
+  /** « Tu as deja repondu » serait faux pour l eleve dont c est le coequipier qui a repondu. */
+  it('dit que l equipe a deja repondu, en equipe', () => {
+    expect(cleDeRefus('AlreadyAnsweredError', true)).toBe('teamAlreadyAnswered');
+    expect(cleDeRefus('AnswerTooLateError', true)).toBe('tooLate');
+  });
 });
 
 describe('peutRepondre', () => {
   it('laisse repondre tant que rien n est parti', () => {
     expect(peutRepondre(false, null)).toBe(true);
+  });
+
+  /**
+   * Issue #83 : en equipe, le resultat arrive a TOUS les membres (salle du
+   * participant). Le coequipier qui n a rien envoye ne doit plus pouvoir
+   * repondre : la premiere reponse de l equipe compte (decision du 10/12).
+   */
+  it('bloque un coequipier des que l equipe a recu son resultat', () => {
+    expect(peutRepondre(false, null, true)).toBe(false);
   });
 
   /** ⛔ Un double appui enverrait deux reponses ; la seconde serait refusee, et affichee. */

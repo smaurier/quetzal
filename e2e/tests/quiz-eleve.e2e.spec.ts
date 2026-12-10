@@ -6,6 +6,7 @@ import {
   bearer,
   creerSeance,
   faireEntrer,
+  json,
   ouvrir,
 } from './quiz-outils.js';
 
@@ -128,4 +129,50 @@ test('un pseudo refusé ramène au formulaire, et l élève entre ensuite', asyn
   await expect(page.getByTestId('participants')).toContainText('Cleo');
 
   await contexte.close();
+});
+
+/**
+ * Issue #83, spec D4 : au-delà du plafond, l'arrivant rejoint une équipe au
+ * lieu d'être refusé. Décision du 10/12 : la première réponse de l'équipe
+ * compte, et le coéquipier ne peut plus répondre une fois l'équipe jugée.
+ */
+test('équipes : au-delà du plafond, deux élèves partagent une place et une réponse', async ({ page, browser }) => {
+  test.slow();
+  const auth = await bearer(page);
+  const deckId = await banqueDeDeuxQuestions(page, auth);
+  const seance = await json<{ id: string }>(
+    await page.request.post('/api/modules/quiz/sessions', {
+      headers: auth,
+      data: { deckId, mode: 'controle', maxParticipants: 1, defaultTimeLimit: null },
+    }),
+    'créer la séance');
+
+  const adresse = await ouvrir(page, seance.id);
+  const ana = await faireEntrer(page, browser, adresse, 'Ana');
+  const bea = await faireEntrer(page, browser, adresse, 'Bea');
+
+  // Une seule place, deux élèves : une équipe, pas un refus.
+  await expect(page.getByTestId('participant-count')).toContainText('1');
+  await expect(bea.eleve.getByTestId('me')).toContainText('Ana');
+  await expect(bea.eleve.getByTestId('me')).toContainText('Bea');
+
+  await page.getByTestId('start').click();
+  await page.getByTestId('next').click();
+  await ana.eleve.getByTestId('option-1').click();
+
+  // Le résultat arrive aux DEUX membres, et le coéquipier ne peut plus répondre.
+  await expect(ana.eleve.getByTestId('answer-result')).toHaveText(JUSTE);
+  await expect(bea.eleve.getByTestId('answer-result')).toHaveText(JUSTE);
+  await expect(bea.eleve.getByTestId('option-2')).toHaveAttribute('aria-disabled', 'true');
+  await bea.eleve.getByTestId('option-2').click({ force: true });
+
+  await page.getByTestId('close').click();
+  await expect(bea.eleve.getByTestId('my-score')).toBeVisible();
+  expect(bea.reponsesEnvoyees, 'le coéquipier n a rien envoyé').toHaveLength(0);
+
+  await page.getByTestId('finish').click();
+  await expect(ana.eleve.getByTestId('podium').locator('li')).toHaveCount(1);
+
+  await ana.contexte.close();
+  await bea.contexte.close();
 });
