@@ -83,6 +83,27 @@ describe('PrismaCardImageStore (intégration)', () => {
     expect(Array.from(found?.bytes ?? [])).toEqual(Array.from(PNG));
   });
 
+  /**
+   * Issue #127. Une balise `<img>` n'envoie jamais de jeton, donc la route de
+   * lecture n'a pas de locataire : la lecture cloisonnée levait
+   * `TenantContextMissingError`, rendu en 401, et AUCUNE image de module ne
+   * s'affichait dans un navigateur. L'empreinte suffit : la connaître suppose
+   * d'avoir déjà le contenu.
+   */
+  it('relit une image par son empreinte hors de tout locataire', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const store = new PrismaCardImageStore();
+    const stored = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+
+    const found = await store.findByHash(stored.contentHash);
+    expect(found?.mimeType).toBe('image/webp');
+    expect(Array.from(found?.bytes ?? [])).toEqual(Array.from(PNG));
+  });
+
+  it('ne rend rien pour une empreinte inconnue, hors de tout locataire', async () => {
+    expect(await new PrismaCardImageStore().findByHash('0'.repeat(64))).toBeNull();
+  });
+
   it('déduplique : le même contenu deux fois ne crée qu une ligne', async () => {
     const { tenantId, ownerId } = await seedTenant();
     const store = new PrismaCardImageStore();
