@@ -122,9 +122,12 @@ function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestT
   const phase = phaseEleve(etat);
   const moi = session.participants.find((p) => p.id === participantId) ?? null;
   const envoye = question !== null && envoyePour === question.sessionQuestionId;
+  // #83 : plusieurs élèves sur un même participant forment une équipe.
+  const enEquipe = (moi?.memberNames.length ?? 0) > 1;
+  const equipeJugee = result !== null;
 
   function envoyer(message: MessageDeReponse): void {
-    if (!peutRepondre(envoye, refusal)) return;
+    if (!peutRepondre(envoye, refusal, equipeJugee)) return;
     setEnvoyePour(message.sessionQuestionId);
     repondre(message);
   }
@@ -141,7 +144,9 @@ function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestT
       <h1 className="text-xl font-semibold">{tQuiz('nav.title')}</h1>
       {moi !== null && (
         <p className="text-muted-foreground" data-testid="me">
-          {t('playingAs', { label: labelDuParticipant(moi) })}
+          {enEquipe
+            ? t('teamMembers', { names: moi.memberNames.join(', ') })
+            : t('playingAs', { label: labelDuParticipant(moi) })}
         </p>
       )}
 
@@ -156,7 +161,7 @@ function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestT
         <QuestionEleve
           key={question.sessionQuestionId}
           question={question}
-          bloquee={!peutRepondre(envoye, refusal)}
+          bloquee={!peutRepondre(envoye, refusal, equipeJugee)}
           envoyer={envoyer}
         />
       )}
@@ -176,7 +181,7 @@ function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestT
           route, un `role="alert"` vide, et `getByRole('alert')` en trouverait
           deux (le test du loto passait quand son message manquait). */}
       <div role="alert">
-        {refusal !== null && <p data-testid="answer-refused">{t(cleDeRefus(refusal))}</p>}
+        {refusal !== null && <p data-testid="answer-refused">{t(cleDeRefus(refusal, enEquipe))}</p>}
       </div>
 
       {(phase === 'fermee' || phase === 'terminee') && moi !== null && (

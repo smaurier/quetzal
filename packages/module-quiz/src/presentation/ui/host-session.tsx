@@ -349,6 +349,12 @@ export default function HostSession(props: Props) {
             {session.participants.map((participant) => (
               <li key={participant.id} className="flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3">
                 <span className="text-xl font-semibold">{labelDuParticipant(participant)}</span>
+                {/* #83 : une équipe sans nom n'a que son numéro ; dire qui est dedans. */}
+                {participant.memberNames.length > 1 && (
+                  <span className="text-lg text-muted-foreground" data-testid={`members-${participant.id}`}>
+                    {t('teamMembers', { names: participant.memberNames.join(', ') })}
+                  </span>
+                )}
                 <span className="text-xl" data-testid={`score-${participant.id}`}>
                   {t('score', { score: participant.score })}
                 </span>
