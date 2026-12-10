@@ -34,14 +34,19 @@ test('le retour de séance distingue les absences des réponses fausses', async 
   await page.getByTestId('report-link').click();
   await expect(page).toHaveURL(new RegExp(`/modules/quiz/sessions/${sessionId}/report$`));
 
-  // Rang, énoncé, justes, réponses, sans réponse.
+  // Rang (en-tête de ligne), puis énoncé, justes, réponses, sans réponse.
   const questions = page.getByTestId('report-questions').locator('tr');
   await expect(questions).toHaveCount(2);
-  await expect(questions.nth(0).locator('td')).toHaveText(['1', 'Capitale du Mexique ?', '1', '2', '0']);
-  await expect(questions.nth(1).locator('td')).toHaveText(['2', 'Couleur du ciel ?', '0', '0', '2']);
+  await expect(questions.nth(0).locator('th')).toHaveText('1');
+  await expect(questions.nth(0).locator('td')).toHaveText(['Capitale du Mexique ?', '1', '2', '0']);
+  await expect(questions.nth(1).locator('th')).toHaveText('2');
+  await expect(questions.nth(1).locator('td')).toHaveText(['Couleur du ciel ?', '0', '0', '2']);
 
   // Score, justes, fausses, sans réponse ; le nom est l'en-tête de ligne.
+  // En contrôle, une bonne réponse vaut un point, sans bonus de vitesse.
   const classement = page.getByTestId('report-classement');
+  await expect(classement.locator('tr', { hasText: 'Ana' }).locator('td').nth(0)).toHaveText('1');
+  await expect(classement.locator('tr', { hasText: 'Bea' }).locator('td').nth(0)).toHaveText('0');
   await expect(classement.locator('tr', { hasText: 'Ana' }).locator('td').nth(1)).toHaveText('1');
   await expect(classement.locator('tr', { hasText: 'Ana' }).locator('td').nth(2)).toHaveText('0');
   await expect(classement.locator('tr', { hasText: 'Ana' }).locator('td').nth(3)).toHaveText('1');

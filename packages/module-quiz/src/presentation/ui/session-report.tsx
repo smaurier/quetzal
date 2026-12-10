@@ -75,7 +75,7 @@ export default function SessionReport(props: Props) {
             <tbody data-testid="report-questions">
               {rapport.questions.map((question) => (
                 <tr key={question.sessionQuestionId}>
-                  <td>{question.rank}</td>
+                  <th scope="row">{question.rank}</th>
                   <td>{question.prompt}</td>
                   <td>{question.correctCount}</td>
                   <td>{question.answerCount}</td>
