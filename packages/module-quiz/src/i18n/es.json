@@ -57,6 +57,7 @@
         "connecting": "Conectando con la sesión",
         "report": "Resumen de la sesión",
         "reportLink": "Ver el informe de la sesión",
+        "reportLinkFor": "Informe de la sesión {code}",
         "reportLoading": "Cargando el informe de la sesión",
         "reportSummary": "{questions, plural, one {# pregunta jugada} other {# preguntas jugadas}}, {participants, plural, one {# participante} other {# participantes}}",
         "reportByQuestion": "Resultados por pregunta",

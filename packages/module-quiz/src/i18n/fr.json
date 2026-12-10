@@ -55,6 +55,7 @@
         "connecting": "Connexion à la séance en cours",
         "report": "Retour de séance",
         "reportLink": "Voir le retour de séance",
+        "reportLinkFor": "Retour de la séance {code}",
         "reportLoading": "Chargement du retour de séance",
         "reportSummary": "{questions, plural, one {# question jouée} other {# questions jouées}}, {participants, plural, one {# participant} other {# participants}}",
         "reportByQuestion": "Résultats par question",

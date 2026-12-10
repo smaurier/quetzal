@@ -124,6 +124,13 @@ export default function BanksPage() {
               <a href={`/modules/quiz/sessions/${session.id}`}>
                 {t('module.quiz.session.openSession', { code: session.joinCode })}
               </a>
+              {/* Le code dans le libellé : « Voir le retour » répété à chaque
+                  ligne ne dirait pas lequel hors de son contexte (RGAA 6.1). */}
+              {session.status === 'terminee' && (
+                <a href={`/modules/quiz/sessions/${session.id}/report`}>
+                  {t('module.quiz.session.reportLinkFor', { code: session.joinCode })}
+                </a>
+              )}
             </li>
           ))}
         </ul>

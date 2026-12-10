@@ -55,6 +55,7 @@
         "connecting": "Connecting to the session",
         "report": "Session report",
         "reportLink": "See the session report",
+        "reportLinkFor": "Report of session {code}",
         "reportLoading": "Loading the session report",
         "reportSummary": "{questions, plural, one {# question played} other {# questions played}}, {participants, plural, one {# participant} other {# participants}}",
         "reportByQuestion": "Results by question",
