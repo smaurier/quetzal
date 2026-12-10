@@ -103,6 +103,8 @@ export type EvenementQuiz =
   | { type: 'session-finished'; payload: FinVue }
   | { type: 'answer-result'; payload: ResultatReponse }
   | { type: 'answer-refused'; payload: { reason: string } }
+  /** Local : la réponse vient de partir, ce qui concernait l'envoi d'avant ne vaut plus. */
+  | { type: 'answer-sent' }
   | { type: 'join-failed'; payload: { reason: string } };
 
 /**
@@ -122,12 +124,17 @@ export function reduireQuiz(etat: EtatQuiz, evenement: EvenementQuiz): EtatQuiz 
   switch (evenement.type) {
     case 'state': {
       const { session, participantId, question } = evenement.payload;
+      // ⛔ Une reconnexion peut avoir manqué `question-opened` : le résultat et
+      // le refus ne survivent que si c'est la MÊME question qui revient.
+      const memeQuestion = question !== null && etat.question?.sessionQuestionId === question.sessionQuestionId;
       return {
         ...etat,
         session,
         participantId,
         question: question === null ? null : enCours(question, echeanceLocale(evenement.recuA, evenement.payload.restantMs)),
         closed: question === null ? etat.closed : null,
+        result: memeQuestion ? etat.result : null,
+        refusal: memeQuestion ? etat.refusal : null,
         error: null,
       };
     }
@@ -154,6 +161,8 @@ export function reduireQuiz(etat: EtatQuiz, evenement: EvenementQuiz): EtatQuiz 
       return { ...etat, result: evenement.payload, refusal: null };
     case 'answer-refused':
       return { ...etat, refusal: evenement.payload.reason };
+    case 'answer-sent':
+      return { ...etat, result: null, refusal: null };
     case 'join-failed':
       return { ...etat, error: evenement.payload.reason };
   }

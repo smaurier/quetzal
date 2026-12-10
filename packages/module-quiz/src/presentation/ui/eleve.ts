@@ -53,9 +53,20 @@ export function cleDeRefus(raison: string): CleEleve {
   }
 }
 
-/** Seul un refus de FORME rend la main : rien n'a été enregistré. */
+/** Les seuls refus après lesquels réessayer ne changerait rien. */
+const REFUS_DEFINITIFS: ReadonlySet<string> = new Set([
+  'AnswerTooLateError',
+  'AlreadyAnsweredError',
+  'NoQuestionOpenError',
+]);
+
+/**
+ * Tout autre refus n'a rien enregistré (forme, panne passagère) : il rend la
+ * main. Sans refus, une réponse partie attend sa suite.
+ */
 export function peutRepondre(envoye: boolean, refus: string | null): boolean {
-  return !envoye || refus === 'InvalidAnswerError';
+  if (!envoye) return true;
+  return refus !== null && !REFUS_DEFINITIFS.has(refus);
 }
 
 export interface MessageDeReponse {
