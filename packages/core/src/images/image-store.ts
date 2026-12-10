@@ -30,6 +30,12 @@ export interface CardImageStore {
  * modifier. Chaque module répond donc pour lui-même.
  */
 export interface ImageReferenceProvider {
+  /**
+   * Le module qui fournit ces références (#84). Le ramassage ne touche que les
+   * images des modules dont un fournisseur est là : retirer un module garde
+   * ses images au lieu de les livrer au ramassage du voisin.
+   */
+  readonly moduleSlug: string;
   /** Les `id` d'images que ce module référence encore, pour le locataire courant. */
   referencedImageIds(): Promise<readonly string[]>;
 }

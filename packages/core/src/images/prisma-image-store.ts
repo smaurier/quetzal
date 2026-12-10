@@ -15,6 +15,7 @@ interface TableDImages {
   findFirst(args: { where: Record<string, unknown> }): Promise<ImageRow | null>;
   create(args: { data: Record<string, unknown> }): Promise<ImageRow>;
   deleteMany(args: { where: Record<string, unknown> }): Promise<{ count: number }>;
+  findMany(args: { select: { contentHash: true } }): Promise<{ contentHash: string }[]>;
 }
 
 interface LotoPrisma {
@@ -102,7 +103,7 @@ export class PrismaCardImageStore implements CardImageStore {
    */
   async findByHash(contentHash: string): Promise<StoredImage | null> {
     const racine = rootPrisma as unknown as LotoPrisma;
-    return racine.loto_CardImage.findFirst({ where: { contentHash } });
+    return racine.moduleImage.findFirst({ where: { contentHash } });
   }
 
   /**
@@ -135,10 +136,19 @@ export class PrismaCardImageStore implements CardImageStore {
     // (`imageId: stored.contentHash`). Comparer l'identifiant de ligne rendait
     // TOUTE image orpheline : supprimer un jeu effaçait toutes celles du
     // locataire.
-    const critere = { where: { contentHash: { notIn: referencees } } };
-    const { count } = await this.prisma.loto_CardImage.deleteMany(critere);
-    // #81, étape 1 : dans les deux tables tant que dure l'écriture double.
-    await this.prisma.moduleImage.deleteMany(critere);
+    // #84 : seulement les images des modules PRÉSENTS. Celles d'un module
+    // retiré n'ont plus personne pour les référencer : les ramasser, ce serait
+    // les effacer à la première suppression faite par un voisin.
+    const presents = [...new Set(this.fournisseurs.map((fournisseur) => fournisseur.moduleSlug))];
+    const { count } = await this.prisma.moduleImage.deleteMany({
+      where: { moduleSlug: { in: presents }, contentHash: { notIn: referencees } },
+    });
+
+    // #81, tant que l'ancienne table vit : elle suit ce que le noyau garde.
+    const restantes = await this.prisma.moduleImage.findMany({ select: { contentHash: true } });
+    await this.prisma.loto_CardImage.deleteMany({
+      where: { contentHash: { notIn: [...referencees, ...restantes.map((image) => image.contentHash)] } },
+    });
     return count;
   }
 }

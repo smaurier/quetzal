@@ -33,6 +33,8 @@ interface LotoPrisma {
  */
 @Injectable()
 export class LotoImageReferences implements ImageReferenceProvider {
+  readonly moduleSlug = 'loto';
+
   async referencedImageIds(): Promise<readonly string[]> {
     const prisma = getTenantScopedPrisma() as unknown as LotoPrisma;
     const critere = { where: { imageId: { not: null } }, select: { imageId: true } };

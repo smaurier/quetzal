@@ -9,6 +9,8 @@ import type { ImageReferenceProvider } from '@quetzal/core/images';
  */
 @Injectable()
 export class QuizImageReferences implements ImageReferenceProvider {
+  readonly moduleSlug = 'quiz';
+
   async referencedImageIds(): Promise<readonly string[]> {
     const prisma = getTenantScopedPrisma() as unknown as {
       quiz_Question: { findMany(args: unknown): Promise<{ imageId: string | null }[]> };
