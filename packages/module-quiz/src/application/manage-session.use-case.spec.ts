@@ -457,8 +457,8 @@ describe('ManageSessionUseCase, vue de salle', () => {
       status: 'en-cours',
       questions: [fermee, ouverte],
       participants: [
-        { id: 'p-1', participantIndex: 1, name: null, score: 1700, memberNames: ['Ana'] },
-        { id: 'p-2', participantIndex: 2, name: null, score: 0, memberNames: ['Bea'] },
+        { id: 'p-1', participantIndex: 1, name: null, score: 1700, joinedAt: new Date(0), memberNames: ['Ana'] },
+        { id: 'p-2', participantIndex: 2, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Bea'] },
       ],
     }));
     const pose = (sessionQuestionId: string, points: number) => sessions.poserReponse({

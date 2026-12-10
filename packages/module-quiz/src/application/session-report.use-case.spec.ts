@@ -28,9 +28,9 @@ function seanceJouee(deckId: string | null = 'bank-1') {
     status: 'terminee',
     questions: [q1, q2],
     participants: [
-      { id: 'p-1', participantIndex: 1, name: 'Les lynx', score: 2200, memberNames: ['Ana'] },
-      { id: 'p-2', participantIndex: 2, name: null, score: 1000, memberNames: ['Bea', 'Cal'] },
-      { id: 'p-3', participantIndex: 3, name: null, score: 0, memberNames: ['Dan'] },
+      { id: 'p-1', participantIndex: 1, name: 'Les lynx', score: 2200, joinedAt: new Date(0), memberNames: ['Ana'] },
+      { id: 'p-2', participantIndex: 2, name: null, score: 1000, joinedAt: new Date(0), memberNames: ['Bea', 'Cal'] },
+      { id: 'p-3', participantIndex: 3, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Dan'] },
     ],
   }));
 
@@ -51,7 +51,7 @@ function classementDe(participants: { id: string; index: number; name: string | 
     status: 'terminee',
     questions: [q1],
     participants: participants.map((p) => ({
-      id: p.id, participantIndex: p.index, name: p.name, score: p.score, memberNames: [`m-${p.id}`],
+      id: p.id, participantIndex: p.index, name: p.name, score: p.score, joinedAt: new Date(0), memberNames: [`m-${p.id}`],
     })),
   }));
   return { sessions, q1, useCase: new SessionReportUseCase(sessions) };
@@ -115,7 +115,7 @@ describe('SessionReportUseCase', () => {
 
   it('departage deux labels identiques par le numero d arrivee, jamais par l ordre recu', () => {
     const participant = (id: string, participantIndex: number) =>
-      ({ id, participantIndex, name: 'Lynx', score: 500, memberNames: ['m'] });
+      ({ id, participantIndex, name: 'Lynx', score: 500, joinedAt: new Date(0), memberNames: ['m'] });
 
     const classement = construireClassement([participant('tard', 2), participant('tot', 1)], [], []);
 
@@ -212,12 +212,73 @@ describe('SessionReportUseCase', () => {
     ]);
   });
 
+  /**
+   * Issue #124, decision de Sylvain du 10/12 : Bea entre apres la fermeture
+   * de Q1. Q1 ne la concerne pas : ni juste, ni fausse, ni sans reponse. Ana,
+   * la depuis le debut, n a rien repondu : deux absences.
+   */
+  function arriveeEnCours() {
+    const sessions = new FakeSessionRepository();
+    const q1 = frozenQuestionOf(1, { openedAt: new Date(T0), closedAt: new Date(T0 + 20_000) });
+    const q2 = frozenQuestionOf(2, { openedAt: new Date(T0 + 30_000), closedAt: new Date(T0 + 50_000) });
+    sessions.add(sessionOf({
+      status: 'terminee',
+      questions: [q1, q2],
+      participants: [
+        { id: 'p-1', participantIndex: 1, name: null, score: 0, joinedAt: new Date(T0 - 60_000), memberNames: ['Ana'] },
+        { id: 'p-2', participantIndex: 2, name: null, score: 1000, joinedAt: new Date(T0 + 25_000), memberNames: ['Bea'] },
+      ],
+    }));
+    sessions.poserReponse(reponse(q2.id, 'p-2', 'g-2', true, 1000, 1000));
+    return new SessionReportUseCase(sessions);
+  }
+
+  it('n impute aucune absence a un eleve pour une question d avant son arrivee', async () => {
+    const rapport = await arriveeEnCours().execute({ sessionId: 'session-1' });
+
+    expect(rapport.classement.find((l) => l.participantId === 'p-2')).toMatchObject({
+      correctCount: 1, wrongCount: 0, missingCount: 0, questionCount: 1,
+    });
+    expect(rapport.classement.find((l) => l.participantId === 'p-1')).toMatchObject({
+      correctCount: 0, wrongCount: 0, missingCount: 2, questionCount: 2,
+    });
+  });
+
+  /**
+   * Une reponse prouve la presence, quoi que dise l'heure d'arrivee (reponse
+   * de grace, horloges qui divergent) : sans ce garde, la reponse compterait
+   * juste ET l'absence deviendrait negative.
+   */
+  it('compte toujours une question a laquelle l eleve a repondu', async () => {
+    const sessions = new FakeSessionRepository();
+    const q1 = frozenQuestionOf(1, { openedAt: new Date(T0), closedAt: new Date(T0 + 20_000) });
+    sessions.add(sessionOf({
+      status: 'terminee',
+      questions: [q1],
+      participants: [
+        { id: 'p-1', participantIndex: 1, name: null, score: 1000, joinedAt: new Date(T0 + 21_000), memberNames: ['Ana'] },
+      ],
+    }));
+    sessions.poserReponse(reponse(q1.id, 'p-1', 'g-1', true, 20_300, 1000));
+
+    const rapport = await new SessionReportUseCase(sessions).execute({ sessionId: 'session-1' });
+
+    expect(rapport.classement[0]).toMatchObject({ correctCount: 1, missingCount: 0, questionCount: 1 });
+  });
+
+  /** Par question aussi : Q1 n a qu un absent possible, Ana ; Q2 en a un, Ana encore. */
+  it('ne compte, par question, que les absents qui etaient la', async () => {
+    const rapport = await arriveeEnCours().execute({ sessionId: 'session-1' });
+
+    expect(rapport.questions.map((q) => q.missingCount)).toEqual([1, 1]);
+  });
+
   it('rend un rapport lisible sur une seance ou personne n a repondu', async () => {
     const sessions = new FakeSessionRepository();
     sessions.add(sessionOf({
       status: 'terminee',
       questions: [frozenQuestionOf(1, { openedAt: new Date(T0), closedAt: new Date(T0 + 1) })],
-      participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 0, memberNames: ['Ana'] }],
+      participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Ana'] }],
     }));
     const useCase = new SessionReportUseCase(sessions);
 
@@ -239,7 +300,7 @@ describe('SessionReportUseCase', () => {
     sessions.add(sessionOf({
       status: 'terminee',
       questions: [jouee, jamais],
-      participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 0, memberNames: ['Ana'] }],
+      participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Ana'] }],
     }));
     sessions.poserReponse(reponse(jamais.id, 'p-1', 'g-1', false, 100, 0));
     const useCase = new SessionReportUseCase(sessions);

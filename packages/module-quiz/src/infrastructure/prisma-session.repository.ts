@@ -76,6 +76,7 @@ const COLONNES_REPONSE = {
 interface LigneMembre { guestId: string; displayName: string }
 interface LigneParticipant {
   id: string; participantIndex: number; name: string | null; score: number;
+  createdAt: Date;
   members: LigneMembre[];
 }
 interface LigneQuestion {
@@ -154,6 +155,7 @@ function lireParticipant(ligne: LigneParticipant): Participant {
     name: ligne.name,
     score: ligne.score,
     memberNames: ligne.members.map((m) => m.displayName),
+    joinedAt: ligne.createdAt,
   };
 }
 

@@ -9,6 +9,7 @@ const rapportSchema = z.object({
       prompt: z.string(),
       answerCount: z.number().int().min(0),
       correctCount: z.number().int().min(0),
+      missingCount: z.number().int().min(0),
     })),
   classement: z.array(
     z.object({
@@ -18,6 +19,7 @@ const rapportSchema = z.object({
       correctCount: z.number().int(),
       wrongCount: z.number().int(),
       missingCount: z.number().int(),
+      questionCount: z.number().int().min(0),
     })),
 });
 
@@ -44,13 +46,14 @@ export function lireRapport(corps: unknown): RapportAffiche | null {
   const { participantCount, questions, classement } = lu.data;
   return {
     participantCount,
+    // ⛔ Les absences viennent de la route, qui sait qui était là (#124).
     questions: questions.map((q) => ({
       sessionQuestionId: q.sessionQuestionId,
       rank: q.rank,
       prompt: q.prompt,
       answerCount: q.answerCount,
       correctCount: q.correctCount,
-      missingCount: Math.max(0, participantCount - q.answerCount),
+      missingCount: q.missingCount,
     })),
     classement,
   };

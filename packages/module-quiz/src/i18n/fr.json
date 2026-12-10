@@ -65,6 +65,8 @@
         "reportColCorrect": "Justes",
         "reportColAnswered": "Réponses",
         "reportColMissing": "Sans réponse",
+        "reportColQuestions": "Questions",
+        "reportPresenceNote": "Une question jouée avant l arrivée d un participant ne compte pas pour lui : ni juste, ni fausse, ni sans réponse.",
         "reportColName": "Participant",
         "reportColScore": "Score",
         "reportColWrong": "Fausses",

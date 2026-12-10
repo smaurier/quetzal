@@ -29,6 +29,8 @@ export interface Participant {
   name: string | null;
   score: number;
   memberNames: readonly string[];
+  /** Issue #124 : les questions fermées avant ne le concernent pas. */
+  joinedAt: Date;
 }
 
 export interface Session {

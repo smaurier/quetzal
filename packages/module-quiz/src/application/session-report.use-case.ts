@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { SessionNotFoundError } from '../domain/errors.js';
 import { labelDuParticipant } from '../domain/participant-label.js';
+import { etaitLa } from '../domain/presence.js';
 import type {
   AnswerRow,
   FrozenQuestion,
@@ -16,6 +17,8 @@ export interface LigneDeClassement {
   wrongCount: number;
   /** ⛔ Distinct de `wrongCount` : une absence n'est pas une erreur. */
   missingCount: number;
+  /** Les questions jouées pendant sa présence (#124) : justes, fausses et absences en font la somme. */
+  questionCount: number;
 }
 
 export interface ReponseDuRapport {
@@ -32,6 +35,8 @@ export interface QuestionDuRapport {
   prompt: string;
   answerCount: number;
   correctCount: number;
+  /** Les participants présents à cette question (#124) qui n'y ont pas répondu. */
+  missingCount: number;
   answers: readonly ReponseDuRapport[];
 }
 
@@ -67,6 +72,10 @@ export function construireClassement(
       const siennes = reponses.filter(
         (r) => r.participantId === participant.id && idsJouees.has(r.sessionQuestionId));
       const correctCount = siennes.filter((r) => r.isCorrect).length;
+      // ⛔ Issue #124 : une question fermée avant son arrivée ne le concerne
+      // pas. Une réponse, elle, prouve toujours la présence.
+      const repondues = new Set(siennes.map((r) => r.sessionQuestionId));
+      const concernees = jouees.filter((q) => repondues.has(q.id) || etaitLa(participant.joinedAt, q)).length;
       return {
         participantIndex: participant.participantIndex,
         ligne: {
@@ -78,7 +87,8 @@ export function construireClassement(
           // ⛔ Une ABSENCE, et non une erreur : un élève dont le téléphone a
           // lâché n'a pas raté la question. Les confondre donnerait à Elda un
           // diagnostic faux, sur le seul écran qu'elle regarde après la séance.
-          missingCount: jouees.length - siennes.length,
+          missingCount: concernees - siennes.length,
+          questionCount: concernees,
         },
       };
     })
@@ -110,12 +120,15 @@ export class SessionReportUseCase {
 
     const questions: QuestionDuRapport[] = jouees.map((question) => {
       const reponses = toutes.filter((r) => r.sessionQuestionId === question.id);
+      const ontRepondu = new Set(reponses.map((r) => r.participantId));
       return {
         sessionQuestionId: question.id,
         rank: question.rank,
         prompt: question.prompt,
         answerCount: reponses.length,
         correctCount: reponses.filter((r) => r.isCorrect).length,
+        missingCount: session.participants.filter(
+          (p) => !ontRepondu.has(p.id) && etaitLa(p.joinedAt, question)).length,
         answers: reponses.map((r) => ({
           participantId: r.participantId,
           authorGuestId: r.authorGuestId,
