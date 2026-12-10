@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   ParticipantIndexTakenError,
   SessionClosedToJoinError,
-  SessionFullError,
   SessionNotFoundError,
 } from '../domain/errors.js';
 import type { Participant } from '../domain/ports/session.repository.js';

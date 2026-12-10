@@ -383,6 +383,16 @@ export class FakeSessionRepository implements SessionRepository {
     return this.participantRendu(participant);
   }
 
+  async ajouterMembre(input: { participantId: string; guestId: string; displayName: string }): Promise<Participant> {
+    const membres = this.membres.get(input.participantId);
+    const participant = [...this.sessions.values()]
+      .flatMap((session) => session.participants)
+      .find((p) => p.id === input.participantId);
+    if (membres === undefined || participant === undefined) throw new ParticipantNotFoundError(input.participantId);
+    membres.set(input.guestId, input.displayName);
+    return this.participantRendu(participant);
+  }
+
   async findParticipantByGuest(input: {
     sessionId: string;
     guestId: string;

@@ -233,6 +233,7 @@ export class PrismaSessionRepository implements SessionRepository {
         updateMany(args: unknown): Promise<unknown>;
       };
       quiz_Answer: { findMany(args: unknown): Promise<AnswerRow[]> };
+      quiz_Member: { create(args: unknown): Promise<unknown> };
     };
   }
 
@@ -392,6 +393,19 @@ export class PrismaSessionRepository implements SessionRepository {
       }
       throw err;
     }
+  }
+
+  /** Le membre hérite le `tenantId` par l'extension de cloisonnement (premier niveau). */
+  async ajouterMembre(input: { participantId: string; guestId: string; displayName: string }): Promise<Participant> {
+    await this.prisma.quiz_Member.create({
+      data: { id: newId(), participantId: input.participantId, guestId: input.guestId, displayName: input.displayName },
+    });
+    const ligne = await this.prisma.quiz_Participant.findFirst({
+      where: { id: input.participantId },
+      include: { members: { orderBy: PAR_ARRIVEE } },
+    });
+    if (ligne === null) throw new ParticipantNotFoundError(input.participantId);
+    return lireParticipant(ligne);
   }
 
   async findParticipantByGuest(input: {

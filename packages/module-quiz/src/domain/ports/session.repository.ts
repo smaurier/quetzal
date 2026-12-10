@@ -105,6 +105,11 @@ export interface SessionRepository {
     guestId: string;
     displayName: string;
   }): Promise<Participant>;
+  /**
+   * Issue #83 : au-delà du plafond, l'arrivant rejoint un participant existant.
+   * Un même invité deux fois dans le même participant est refusé par la base.
+   */
+  ajouterMembre(input: { participantId: string; guestId: string; displayName: string }): Promise<Participant>;
   findParticipantByGuest(input: {
     sessionId: string;
     guestId: string;
