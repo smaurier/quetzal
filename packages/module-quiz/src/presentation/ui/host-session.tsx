@@ -313,6 +313,16 @@ export default function HostSession(props: Props) {
         </p>
       )}
 
+      {session.status === 'terminee' && (
+        <a
+          href={`/modules/quiz/sessions/${sessionId}/report`}
+          className="text-xl font-semibold underline"
+          data-testid="report-link"
+        >
+          {t('reportLink')}
+        </a>
+      )}
+
       {finished !== null && (
         <section aria-labelledby="quiz-podium" className="flex flex-col gap-2">
           <h2 id="quiz-podium" className="text-2xl font-semibold">{t('podium')}</h2>
