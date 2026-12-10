@@ -73,7 +73,7 @@ describe('PrismaCardImageStore (intégration)', () => {
 
   it('stocke une image et la relit par son empreinte', async () => {
     const { tenantId, ownerId } = await seedTenant();
-    const store = new PrismaCardImageStore();
+    const store = new PrismaCardImageStore([], 'loto');
 
     const stored = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
     expect(stored.contentHash).toHaveLength(64);
@@ -92,7 +92,7 @@ describe('PrismaCardImageStore (intégration)', () => {
    */
   it('relit une image par son empreinte hors de tout locataire', async () => {
     const { tenantId, ownerId } = await seedTenant();
-    const store = new PrismaCardImageStore();
+    const store = new PrismaCardImageStore([], 'loto');
     const stored = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
 
     const found = await store.findByHash(stored.contentHash);
@@ -101,12 +101,12 @@ describe('PrismaCardImageStore (intégration)', () => {
   });
 
   it('ne rend rien pour une empreinte inconnue, hors de tout locataire', async () => {
-    expect(await new PrismaCardImageStore().findByHash('0'.repeat(64))).toBeNull();
+    expect(await new PrismaCardImageStore([], 'loto').findByHash('0'.repeat(64))).toBeNull();
   });
 
   it('déduplique : le même contenu deux fois ne crée qu une ligne', async () => {
     const { tenantId, ownerId } = await seedTenant();
-    const store = new PrismaCardImageStore();
+    const store = new PrismaCardImageStore([], 'loto');
 
     const first = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
     const second = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
@@ -122,7 +122,7 @@ describe('PrismaCardImageStore (intégration)', () => {
    */
   it('relit l image d un autre locataire par son empreinte', async () => {
     const { tenantId, ownerId } = await seedTenant();
-    const store = new PrismaCardImageStore();
+    const store = new PrismaCardImageStore([], 'loto');
     const stored = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
 
     const other = await seedTenant();
@@ -137,7 +137,7 @@ describe('PrismaCardImageStore (intégration)', () => {
   it('donne a chaque locataire sa propre ligne pour un meme contenu', async () => {
     const a = await seedTenant();
     const b = await seedTenant();
-    const store = new PrismaCardImageStore();
+    const store = new PrismaCardImageStore([], 'loto');
 
     const chezA = await inTenant(a.tenantId, a.ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
     const chezB = await inTenant(b.tenantId, b.ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
@@ -167,7 +167,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
 
   it('supprime une image que plus aucune carte ne référence', async () => {
     const { tenantId, ownerId } = await seedTenant();
-    const store = new PrismaCardImageStore([referencesDesCartesDeLoto]);
+    const store = new PrismaCardImageStore([referencesDesCartesDeLoto], 'loto');
 
     const image = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
 
@@ -183,7 +183,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
    */
   it('garde une image encore référencée par la carte d un autre jeu', async () => {
     const { tenantId, ownerId } = await seedTenant();
-    const store = new PrismaCardImageStore([referencesDesCartesDeLoto]);
+    const store = new PrismaCardImageStore([referencesDesCartesDeLoto], 'loto');
 
     const partagee = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
     const orpheline = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: AUTRE }));
@@ -238,7 +238,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
   it('ramasse chez soi sans toucher aux images d un autre locataire', async () => {
     const voisin = await seedTenant();
     const chezNous = await seedTenant();
-    const store = new PrismaCardImageStore([referencesDesCartesDeLoto]);
+    const store = new PrismaCardImageStore([referencesDesCartesDeLoto], 'loto');
 
     const sienne = await inTenant(voisin.tenantId, voisin.ownerId, () =>
       store.put({ mimeType: 'image/webp', bytes: PNG }),
@@ -268,7 +268,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
     const { tenantId, ownerId } = await seedTenant();
     // Avec un fournisseur, donc en parcourant vraiment le chemin SQL : sans
     // lui, ce test se confondrait avec celui du registre vide.
-    const store = new PrismaCardImageStore([referencesDesCartesDeLoto]);
+    const store = new PrismaCardImageStore([referencesDesCartesDeLoto], 'loto');
 
     expect(await inTenant(tenantId, ownerId, () => store.deleteOrphans())).toBe(0);
   });
@@ -285,7 +285,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
     const { tenantId, ownerId } = await seedTenant();
 
     const gardee = await inTenant(tenantId, ownerId, () =>
-      new PrismaCardImageStore([]).put({
+      new PrismaCardImageStore([], 'loto').put({
         mimeType: 'image/png',
         bytes: new Uint8Array([9, 9, 9]),
       }));
@@ -295,7 +295,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
         return [gardee.contentHash];
       },
     };
-    const store = new PrismaCardImageStore([voisin]);
+    const store = new PrismaCardImageStore([voisin], 'loto');
 
     const supprimees = await inTenant(tenantId, ownerId, () => store.deleteOrphans());
 
@@ -314,18 +314,18 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
   it('ne supprime RIEN quand aucun consommateur n est enregistre', async () => {
     const { tenantId, ownerId } = await seedTenant();
     const image = await inTenant(tenantId, ownerId, () =>
-      new PrismaCardImageStore([]).put({
+      new PrismaCardImageStore([], 'loto').put({
         mimeType: 'image/png',
         bytes: new Uint8Array([7, 7]),
       }));
 
     const supprimees = await inTenant(tenantId, ownerId, () =>
-      new PrismaCardImageStore([]).deleteOrphans());
+      new PrismaCardImageStore([], 'loto').deleteOrphans());
 
     expect(supprimees, 'un registre vide est une panne de cablage, pas un vide').toBe(0);
     expect(
       await inTenant(tenantId, ownerId, () =>
-        new PrismaCardImageStore([]).findByHash(image.contentHash))).not.toBeNull();
+        new PrismaCardImageStore([], 'loto').findByHash(image.contentHash))).not.toBeNull();
   });
   /**
    * ⛔ TOUS les consommateurs sont consultes, pas le premier.
@@ -340,7 +340,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
     const { tenantId, ownerId } = await seedTenant();
 
     const gardee = await inTenant(tenantId, ownerId, () =>
-      new PrismaCardImageStore([]).put({
+      new PrismaCardImageStore([], 'loto').put({
         mimeType: 'image/png',
         bytes: new Uint8Array([4, 4, 4]),
       }));
@@ -355,7 +355,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
         return [gardee.contentHash];
       },
     };
-    const store = new PrismaCardImageStore([premierSansRien, secondQuiReference]);
+    const store = new PrismaCardImageStore([premierSansRien, secondQuiReference], 'loto');
 
     const supprimees = await inTenant(tenantId, ownerId, () => store.deleteOrphans());
 
@@ -365,4 +365,74 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
       "s arreter au premier consommateur detruit les images de tous les suivants").not.toBeNull();
   });
 
+});
+
+/** Accès brut à la table du noyau : ce test juge ce que l'adaptateur y écrit. */
+function tableDuNoyau() {
+  return getTenantScopedPrisma() as unknown as {
+    moduleImage: {
+      findMany(args?: unknown): Promise<{ id: string; contentHash: string; moduleSlug: string }[]>;
+    };
+    loto_CardImage: { create(args: unknown): Promise<unknown> };
+  };
+}
+
+/**
+ * Issue #81, étape 1 (expand) : la table du noyau sous son vrai nom reçoit
+ * chaque image en DOUBLE, sous le même identifiant, avec le module qui l'a
+ * téléversée (#84). La lecture reste sur l'ancienne table jusqu'à l'étape 2.
+ */
+describe('PrismaCardImageStore, écriture double vers la table du noyau (intégration)', () => {
+  beforeAll(async () => { await ensureTestPostgres(); });
+  beforeEach(async () => { await resetTestDatabase(); });
+
+  it('écrit aussi l image dans la table du noyau, avec son module', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const store = new PrismaCardImageStore([], 'quiz');
+
+    const image = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+
+    const lignes = await inTenant(tenantId, ownerId, () => tableDuNoyau().moduleImage.findMany());
+    expect(lignes.map((l) => [l.id, l.contentHash, l.moduleSlug])).toEqual([[image.id, image.contentHash, 'quiz']]);
+  });
+
+  it('ne double pas la ligne du noyau pour un contenu déjà connu', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const store = new PrismaCardImageStore([], 'loto');
+
+    await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+    await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+
+    expect(await inTenant(tenantId, ownerId, () => tableDuNoyau().moduleImage.findMany())).toHaveLength(1);
+  });
+
+  /**
+   * Une image écrite par l'ANCIENNE instance pendant le déploiement n'existe
+   * que dans l'ancienne table. Le prochain téléversement du même contenu la
+   * rattrape, sous son identifiant d'origine.
+   */
+  it('rattrape dans la table du noyau une image connue de la seule ancienne table', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const store = new PrismaCardImageStore([], 'loto');
+    const { createHash } = await import('node:crypto');
+    const contentHash = createHash('sha256').update(PNG).digest('hex');
+    await inTenant(tenantId, ownerId, () => tableDuNoyau().loto_CardImage.create({
+      data: { id: 'ecrite-par-l-ancienne', contentHash, mimeType: 'image/webp', bytes: PNG },
+    }));
+
+    await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+
+    const lignes = await inTenant(tenantId, ownerId, () => tableDuNoyau().moduleImage.findMany());
+    expect(lignes.map((l) => l.id)).toEqual(['ecrite-par-l-ancienne']);
+  });
+
+  it('ramasse aussi dans la table du noyau', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const store = new PrismaCardImageStore([{ referencedImageIds: async () => [] }], 'loto');
+    await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+
+    await inTenant(tenantId, ownerId, () => store.deleteOrphans());
+
+    expect(await inTenant(tenantId, ownerId, () => tableDuNoyau().moduleImage.findMany())).toEqual([]);
+  });
 });

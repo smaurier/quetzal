@@ -26,7 +26,8 @@ import { describe, it, expect } from 'vitest';
  */
 
 const racineNoyau = fileURLToPath(new URL('..', import.meta.url));
-const TABLE = 'loto_CardImage';
+// Les DEUX tables pendant la bascule de #81 : l'ancienne et celle du noyau.
+const TABLES = ['loto_CardImage', 'moduleImage'] as const;
 // ⚠️ Limite de mot obligatoire, et c est une mutation qui l a montre : chercher
 // `loto_CardImage` en sous-chaine trouve aussi `loto_CardImageX`, donc renommer
 // la table laissait ce test vert. Un garde-fou contre la vacuite qui etait
@@ -36,7 +37,7 @@ const TABLE = 'loto_CardImage';
 // le caractere RETOUR ARRIERE, pas une limite de mot. Premiere version ecrite
 // ainsi, regex qui ne trouvait rien, reference rouge. Cette forme n a aucun
 // antislash, donc rien a mal echapper.
-const MOT = new RegExp(`${TABLE}(?![A-Za-z0-9_])`);
+const motDe = (table: string) => new RegExp(`${table}(?![A-Za-z0-9_])`);
 const SEUL_AUTORISE = join('images', 'prisma-image-store.ts');
 
 function fichiersTypeScript(dossier: string): string[] {
@@ -53,16 +54,16 @@ function fichiersTypeScript(dossier: string): string[] {
 }
 
 describe('le port des images n est pas contourne', () => {
-  it('seul son adaptateur touche la table des images', () => {
+  it.each(TABLES)('seul son adaptateur touche la table %s', (table) => {
     const fautifs = fichiersTypeScript(racineNoyau)
       .filter((chemin) => !chemin.endsWith('.spec.ts'))
-      .filter((chemin) => MOT.test(readFileSync(chemin, 'utf8')))
+      .filter((chemin) => motDe(table).test(readFileSync(chemin, 'utf8')))
       .map((chemin) => relative(racineNoyau, chemin))
       .filter((relatif) => relatif !== SEUL_AUTORISE);
 
     expect(
       fautifs,
-      `${TABLE} ne doit etre touchee que par ${SEUL_AUTORISE} (issue #28 : ne pas contourner le port). ` +
+      `${table} ne doit etre touchee que par ${SEUL_AUTORISE} (issue #28 : ne pas contourner le port). ` +
         `Fichiers fautifs : ${fautifs.join(', ')}`,
     ).toEqual([]);
   });
@@ -72,7 +73,9 @@ describe('le port des images n est pas contourne', () => {
     // ci-dessus vert par vacuite : plus aucun fichier ne touche la table, donc
     // plus aucun fautif. Un test qui ne peut plus echouer ne garde rien.
     const adaptateur = readFileSync(join(racineNoyau, SEUL_AUTORISE), 'utf8');
-    expect(adaptateur, `${TABLE} doit encore etre touchee par son adaptateur`).toMatch(MOT);
+    for (const table of TABLES) {
+      expect(adaptateur, `${table} doit encore etre touchee par son adaptateur`).toMatch(motDe(table));
+    }
     expect(adaptateur).toContain('implements CardImageStore');
   });
 });
