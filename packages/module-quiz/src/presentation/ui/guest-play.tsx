@@ -33,22 +33,34 @@ export default function GuestPlay({ tenantId, moduleSlug, sessionId }: GuestJoin
   const [displayName, setDisplayName] = useState('');
   const [guestToken, setGuestToken] = useState<string | undefined>(undefined);
   const [tokenError, setTokenError] = useState<string | null>(null);
+  const [enVol, setEnVol] = useState(false);
 
   async function onJoin(event: React.FormEvent): Promise<void> {
     event.preventDefault();
+    // ⛔ Chaque jeton porte un invité NEUF : un double appui sur un réseau lent
+    // laisserait un participant fantôme dans la liste et le podium.
+    if (enVol) return;
+    setEnVol(true);
     setTokenError(null);
-    const res = await fetch('/api/guest-token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tenantId, moduleSlug, sessionId, displayName }),
-    });
-    if (!res.ok) {
-      // Issue #75 : afficher `res.status` montrerait « 409 » à un élève.
-      setTokenError(await refusalMessage(res, tGuest));
-      return;
+    try {
+      const res = await fetch('/api/guest-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId, moduleSlug, sessionId, displayName }),
+      });
+      if (!res.ok) {
+        // Issue #75 : afficher `res.status` montrerait « 409 » à un élève.
+        setTokenError(await refusalMessage(res, tGuest));
+        return;
+      }
+      const { token } = (await res.json()) as { token: string };
+      setGuestToken(token);
+    } catch {
+      // Hors ligne, DNS : `fetch` lève au lieu de rendre une réponse.
+      setTokenError(tGuest('error.generic'));
+    } finally {
+      setEnVol(false);
     }
-    const { token } = (await res.json()) as { token: string };
-    setGuestToken(token);
   }
 
   if (guestToken === undefined) {
@@ -71,7 +83,7 @@ export default function GuestPlay({ tenantId, moduleSlug, sessionId }: GuestJoin
               {tokenError}
             </p>
           )}
-          <Button type="submit" className="h-14 w-full text-lg">
+          <Button type="submit" className="h-14 w-full text-lg aria-disabled:opacity-50" aria-disabled={enVol}>
             {tButton('join')}
           </Button>
         </form>
@@ -79,23 +91,30 @@ export default function GuestPlay({ tenantId, moduleSlug, sessionId }: GuestJoin
     );
   }
 
-  return <Partie sessionId={sessionId} guestToken={guestToken} />;
+  return <Partie sessionId={sessionId} guestToken={guestToken} onRetour={() => setGuestToken(undefined)} />;
 }
 
-function Partie({ sessionId, guestToken }: { sessionId: string; guestToken: string }) {
+function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestToken: string; onRetour: () => void }) {
   const t = useTranslations('module.quiz.play');
   const tQuiz = useTranslations('module.quiz');
   const etat = useQuizSocket({ sessionId, guestToken });
-  const { session, participantId, question, result, refusal, finished, error, socket } = etat;
+  const { session, participantId, question, result, refusal, finished, error, repondre } = etat;
   // Par question et non un booléen : une nouvelle question réarme l'écran
   // d'elle-même, sans effet à synchroniser.
   const [envoyePour, setEnvoyePour] = useState<string | null>(null);
 
+  // Un refus d'entrée rend le formulaire : pseudo refusé ou séance pas encore
+  // ouverte, l'élève doit pouvoir recommencer sans recharger la page.
   if (error !== null) {
     return (
-      <p role="alert" data-testid="join-error">
-        {t(cleErreurDEntree(error))}
-      </p>
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-4 p-3">
+        <p role="alert" data-testid="join-error">
+          {t(cleErreurDEntree(error))}
+        </p>
+        <Button className="h-14 w-full text-lg" onClick={onRetour} data-testid="join-retry">
+          {t('retry')}
+        </Button>
+      </div>
     );
   }
   if (session === null) return <p>{t('connecting')}</p>;
@@ -107,7 +126,7 @@ function Partie({ sessionId, guestToken }: { sessionId: string; guestToken: stri
   function envoyer(message: MessageDeReponse): void {
     if (!peutRepondre(envoye, refusal)) return;
     setEnvoyePour(message.sessionQuestionId);
-    socket?.emit('answer', message);
+    repondre(message);
   }
 
   const etatAffiche =

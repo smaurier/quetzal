@@ -99,6 +99,7 @@
         "secondsLeft": "{count, plural, one {# second left} other {# seconds left}}"
       },
       "play": {
+        "retry": "Back to joining",
         "connecting": "Connecting to the session",
         "waiting": "Wait for the question to appear",
         "questionOf": "Question {rank} of {total}",

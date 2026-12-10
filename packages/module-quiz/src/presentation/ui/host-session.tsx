@@ -87,9 +87,14 @@ export default function HostSession(props: Props) {
       return;
     }
     let annule = false;
-    void toDataURL(adresse, { margin: 4, width: 512 }).then((url) => {
-      if (!annule) setQr(url);
-    });
+    toDataURL(adresse, { margin: 4, width: 512 })
+      .then((url) => {
+        if (!annule) setQr(url);
+      })
+      // Sans QR, l'adresse affichée reste : rien à dire de plus à l'écran.
+      .catch(() => {
+        if (!annule) setQr(null);
+      });
     return () => {
       annule = true;
     };
