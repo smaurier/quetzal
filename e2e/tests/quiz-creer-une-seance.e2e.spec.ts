@@ -1,4 +1,5 @@
-import { test, expect, type APIResponse, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { bearer, json } from './quiz-outils.js';
 
 /**
  * Elda lance une séance depuis une banque, sans toucher à l'API, puis la
@@ -7,19 +8,6 @@ import { test, expect, type APIResponse, type Page } from '@playwright/test';
  *
  * La banque est créée par l'API : c'est la séance qui est l'objet du test.
  */
-
-async function bearer(page: Page): Promise<Record<string, string>> {
-  const res = await page.request.get('/api/auth/token');
-  expect(res.ok(), 'le host doit rendre un JWT à une session connectée').toBeTruthy();
-  const { token } = (await res.json()) as { token?: string };
-  expect(token, 'le JWT doit être présent').toBeTruthy();
-  return { Authorization: `Bearer ${token ?? ''}` };
-}
-
-async function json<T>(reponse: APIResponse, quoi: string): Promise<T> {
-  expect(reponse.ok(), `${quoi} : HTTP ${String(reponse.status())} ${await reponse.text()}`).toBeTruthy();
-  return (await reponse.json()) as T;
-}
 
 test('une séance se crée depuis sa banque et se retrouve dans la liste', async ({ page }) => {
   const auth = await bearer(page);
