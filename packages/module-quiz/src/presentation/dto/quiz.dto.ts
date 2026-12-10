@@ -69,8 +69,8 @@ export const createSessionSchema = z
   .object({
     deckId: z.string().min(1),
     mode: z.enum(SESSION_MODES),
-    // Le plafond de la CHECK `Quiz_Session_maxParticipants_check`. 60 est
-    // EMPRUNTÉ à une mesure faite sur le loto, pas mesuré sur le quiz (#82).
+    // Le plafond de la CHECK `Quiz_Session_maxParticipants_check`, mesuré sur
+    // le quiz le 10/12 (#82) : voir `guestAccess` dans le manifeste.
     maxParticipants: z.number().int().min(1).max(60),
     defaultTimeLimit: z.number().int().min(TIME_LIMIT_MIN).max(TIME_LIMIT_MAX).nullable(),
     guestLocale: z.string().min(2).max(5).nullable().optional(),

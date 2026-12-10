@@ -1,7 +1,7 @@
 import type { SessionMode } from '../../domain/session-mode.js';
 import { TIME_LIMIT_MAX, TIME_LIMIT_MIN } from '../../domain/time-limit.js';
 
-/** La CHECK `Quiz_Session_maxParticipants_check`. EMPRUNTÉ au loto (#82). */
+/** La CHECK `Quiz_Session_maxParticipants_check`, mesurée sur le quiz (#82). */
 export const PARTICIPANTS_MAX = 60;
 
 export interface SaisieDeSeance {

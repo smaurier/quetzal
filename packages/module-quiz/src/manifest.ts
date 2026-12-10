@@ -52,11 +52,12 @@ export const manifest: QuetzalModuleManifest = {
     tokenTTL: 7200,
     requireDisplayName: true,
     /**
-     * ⚠️ EMPRUNTÉ, pas mesuré : 60 vient de la mesure du LOTO (#32, soixante
-     * téléphones entrés en 2129 ms, diffusion à 215 ms). Le chemin de réponse
-     * du quiz est plus lourd (jusqu'à soixante réponses dans la même seconde,
-     * deux écritures chacune), et personne ne l'a mesuré : issue #82, à
-     * trancher avant la première séance en classe entière.
+     * MESURÉ sur le quiz le 10/12 (#82, `scripts/mesurer-la-charge-quiz.mjs`,
+     * pile locale, une instance) : soixante téléphones lancés d'un coup,
+     * 60/60 entrés (vague de 8,2 s : les créations de participants se font en
+     * série), question diffusée en 52 ms de médiane, et soixante réponses dans
+     * la même fenêtre toutes accusées (270 ms) et toutes recomptées en base,
+     * aucune perdue. ⚠️ Le wifi d'un établissement, lui, ne se simule pas.
      *
      * Et le nombre décide vraiment de qui reste dehors : il est APPLIQUÉ depuis
      * #75 (PR #78), à `POST /api/guest-token`, contre les invités présents. La
