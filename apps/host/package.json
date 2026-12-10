@@ -14,6 +14,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/source-sans-3": "^5.3.2",
+    "@fontsource/archivo": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@quetzal/auth": "workspace:*",
     "@quetzal/core": "workspace:*",
     "@quetzal/db": "workspace:*",
