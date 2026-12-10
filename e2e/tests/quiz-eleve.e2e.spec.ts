@@ -121,7 +121,9 @@ test('défi : l élève entre par le QR, répond aux deux types de question, lit
   await page.getByTestId('start').click();
   await page.getByTestId('next').click();
 
-  // ⛔ Le minuteur doit être VISIBLE et ANNONCÉ : les deux, pas l'un.
+  // Le décompte visible, et sa zone d'annonce présente. Les jalons eux-mêmes
+  // (30 s, 20 s, …) sont prouvés par `countdown.spec.ts` : les attendre ici
+  // coûterait trente secondes par exécution.
   await expect(eleve.getByTestId('countdown')).toBeVisible();
   await expect(eleve.getByTestId('countdown-announce')).toBeAttached();
 
@@ -186,6 +188,42 @@ test('contrôle : aucun minuteur, et une mauvaise réponse se lit comme telle', 
   await page.getByTestId('close').click();
   await page.getByTestId('finish').click();
   await expect(eleve.getByTestId('podium')).toContainText('Bea');
+
+  await contexte.close();
+});
+
+/**
+ * Relecture du 10/12 : un refus d'entrée remplaçait tout l'écran par une
+ * phrase, sans formulaire ni bouton. Un pseudo fait d'espaces passe le jeton
+ * (borné sans être nettoyé) puis est refusé par la passerelle : l'élève lisait
+ * « choisis-en un autre » sans aucun moyen de le faire.
+ */
+test('un pseudo refusé ramène au formulaire, et l élève entre ensuite', async ({ page, browser }) => {
+  const auth = await bearer(page);
+  const deckId = await banqueDeDeuxQuestions(page, auth);
+  const seance = await json<{ id: string }>(
+    await page.request.post('/api/modules/quiz/sessions', {
+      headers: auth,
+      data: { deckId, mode: 'controle', maxParticipants: 4, defaultTimeLimit: null },
+    }),
+    'créer la séance');
+
+  await page.goto(`/modules/quiz/sessions/${seance.id}`);
+  await page.getByTestId('open').click();
+  const adresse = await page.getByTestId('join-url').innerText();
+
+  const contexte = await browser.newContext();
+  const eleve = await contexte.newPage();
+  await eleve.goto(adresse);
+  await eleve.getByLabel(PSEUDO).fill('   ');
+  await eleve.getByRole('button', { name: REJOINDRE }).click();
+  await expect(eleve.getByTestId('join-error')).toBeVisible();
+
+  await eleve.getByTestId('join-retry').click();
+  await eleve.getByLabel(PSEUDO).fill('Cleo');
+  await eleve.getByRole('button', { name: REJOINDRE }).click();
+  await expect(eleve.getByTestId('me')).toContainText('Cleo');
+  await expect(page.getByTestId('participants')).toContainText('Cleo');
 
   await contexte.close();
 });
