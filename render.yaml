@@ -26,6 +26,13 @@ services:
              pnpm --filter @quetzal/db prisma:migrate:deploy; } \
         || { echo 'migrate deploy: echec, derniere tentative dans 20 s' >&2; sleep 20; \
              pnpm --filter @quetzal/db prisma:migrate:deploy; }
+      # Active le quiz pour le locataire (idempotent). Sans ligne TenantModule
+      # active, `POST /api/guest-token` refuse TOUT eleve du quiz alors que les
+      # routes de redaction repondent. NON bloquant, expres : un echec ici ne
+      # doit jamais laisser l'API sur un vieux commit (incident du 03/11). Il
+      # se lit dans le journal de build : '[seed:quiz] module actif pour ...'.
+      pnpm --filter @quetzal/module-quiz seed \
+        || echo 'seed quiz: echec, le module est peut-etre inactif' >&2
     startCommand: node apps/api/dist/main.js
     healthCheckPath: /api/health
     envVars:
