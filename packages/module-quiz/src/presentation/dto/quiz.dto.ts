@@ -23,12 +23,19 @@ const optionSchema = z
     rank: z.number().int().min(1).max(4),
     label: z.string().trim().min(1).max(160).nullable(),
     imageId: z.string().min(1).nullable(),
+    imageAlt: z.string().trim().min(1).max(200).nullable().optional(),
     isCorrect: z.boolean(),
   })
   // La même règle que la CHECK en base : une proposition sans texte ni image
   // n'a rien à afficher. Refusée ici, elle n'atteint jamais la base.
   .refine((option) => option.label !== null || option.imageId !== null, {
     message: 'une proposition porte un texte, une image, ou les deux',
+  })
+  // ⛔ #89 : une image sans description est un bouton vide pour un lecteur
+  // d'écran (WCAG 1.1.1). Même exigence que l'image d'une question.
+  .refine((option) => option.imageId === null || (option.imageAlt ?? null) !== null, {
+    message: 'une image de proposition demande une description',
+    path: ['imageAlt'],
   });
 
 export const patchQuestionSchema = z.object({
@@ -54,6 +61,9 @@ export const uploadQuizImageSchema = z.object({
   // défaut, et personne ne reviendrait le corriger.
   alt: z.string().trim().min(1).max(200),
 });
+
+/** #89 : l'image d'une proposition, téléversée seule ; sa description vit sur la proposition. */
+export const uploadImageSchema = uploadQuizImageSchema.omit({ alt: true });
 
 export const createSessionSchema = z
   .object({
@@ -111,5 +121,6 @@ export type RenameBankBody = z.infer<typeof renameBankSchema>;
 export type AddQuestionBody = z.infer<typeof addQuestionSchema>;
 export type PatchQuestionBody = z.infer<typeof patchQuestionSchema>;
 export type UploadQuizImageBody = z.infer<typeof uploadQuizImageSchema>;
+export type UploadImageBody = z.infer<typeof uploadImageSchema>;
 export type CreateSessionBody = z.infer<typeof createSessionSchema>;
 export type RenameParticipantBody = z.infer<typeof renameParticipantSchema>;

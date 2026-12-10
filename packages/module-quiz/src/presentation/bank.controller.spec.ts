@@ -26,7 +26,7 @@ describe('BankController, propositions affichables', () => {
     questionId = (await banque.findById('bank-1'))!.questions[0]!.id;
   });
 
-  function avecPremiereProposition(premiere: { label: string | null; imageId: string | null }) {
+  function avecPremiereProposition(premiere: { label: string | null; imageId: string | null; imageAlt?: string | null | undefined }) {
     return {
       options: [
         { rank: 1, ...premiere, isCorrect: true },
@@ -48,11 +48,34 @@ describe('BankController, propositions affichables', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  /** La contre-épreuve : une image seule a de quoi s'afficher. */
-  it('accepte une proposition en image seule', async () => {
+  /** La contre-épreuve : une image seule, décrite, a de quoi s'afficher. */
+  it('accepte une proposition en image seule, avec sa description', async () => {
     await expect(
-      controleur.patchQuestion('bank-1', questionId, avecPremiereProposition({ label: null, imageId: 'image-1' })),
+      controleur.patchQuestion(
+        'bank-1', questionId, avecPremiereProposition({ label: null, imageId: 'image-1', imageAlt: 'Une chaise' })),
     ).resolves.toBeDefined();
+  });
+
+  /**
+   * Issue #89, décision de Sylvain du 10/12 : une image de proposition sans
+   * description est un bouton vide pour un lecteur d'écran (WCAG 1.1.1). Elle
+   * est refusée à la route, comme l'image d'une question.
+   */
+  it('refuse une image de proposition sans description', async () => {
+    for (const imageAlt of [undefined, null, '   ']) {
+      await expect(
+        controleur.patchQuestion('bank-1', questionId, avecPremiereProposition({ label: null, imageId: 'image-1', imageAlt })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+
+  /** La route forçait `imageAlt: null` sur chaque proposition : la colonne restait vide. */
+  it('garde la description de l image d une proposition', async () => {
+    await controleur.patchQuestion(
+      'bank-1', questionId, avecPremiereProposition({ label: 'la silla', imageId: 'image-1', imageAlt: 'Une chaise en bois' }));
+
+    const question = (await banque.findById('bank-1'))!.questions[0]!;
+    expect(question.options[0]?.imageAlt).toBe('Une chaise en bois');
   });
 
   it('accepte une proposition avec un libelle', async () => {

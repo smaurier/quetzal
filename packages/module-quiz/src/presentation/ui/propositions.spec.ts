@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   MAX_PROPOSITIONS,
   ajouterProposition,
+  imageSeule,
   raisonInenregistrable,
   retirerProposition,
   type PropositionEditable,
@@ -24,14 +25,14 @@ import {
  */
 
 function proposition(partiel: Partial<PropositionEditable> = {}): PropositionEditable {
-  return { id: 'p1', rank: 1, label: 'El gallo', imageId: null, isCorrect: false, ...partiel };
+  return { id: 'p1', rank: 1, label: 'El gallo', imageId: null, imageAlt: null, isCorrect: false, ...partiel };
 }
 
 describe('ajouterProposition', () => {
   it('donne une premiere proposition vide a une question qui n en a aucune', () => {
     const apres = ajouterProposition([], () => 'neuve');
 
-    expect(apres).toEqual([{ id: 'neuve', rank: 1, label: '', imageId: null, isCorrect: false }]);
+    expect(apres).toEqual([{ id: 'neuve', rank: 1, label: '', imageId: null, imageAlt: null, isCorrect: false }]);
   });
 
   /**
@@ -180,8 +181,8 @@ describe('raisonInenregistrable, en mode choix', () => {
     expect(raison).toBe('propositionVide');
   });
 
-  it('accepte une proposition sans texte mais avec une image', () => {
-    const enImage = proposition({ id: 'p2', rank: 2, label: null, imageId: 'img-1' });
+  it('accepte une proposition sans texte mais avec une image decrite', () => {
+    const enImage = proposition({ id: 'p2', rank: 2, label: null, imageId: 'img-1', imageAlt: 'Un coq' });
 
     const raison = raisonInenregistrable({
       answerMode: 'choix',
@@ -190,6 +191,19 @@ describe('raisonInenregistrable, en mode choix', () => {
     });
 
     expect(raison).toBeNull();
+  });
+
+  /**
+   * Issue #89 : une image sans description est un bouton vide pour un lecteur
+   * d'ecran. La route la refuse ; l'ecran le dit avant, champ a l'appui.
+   */
+  it('reclame la description d une image de proposition', () => {
+    for (const imageAlt of [null, '', '   ']) {
+      const enImage = proposition({ id: 'p2', rank: 2, label: 'El diablito', imageId: 'img-1', imageAlt });
+
+      expect(raisonInenregistrable({ answerMode: 'choix', options: [juste, enImage], acceptedAnswers: [] })).toBe(
+        'imageSansDescription');
+    }
   });
 
   it('reclame la designation de la bonne reponse quand aucune n est juste', () => {
@@ -257,5 +271,36 @@ describe('raisonInenregistrable, en mode saisie', () => {
     });
 
     expect(raison).toBe('aucuneReponseAcceptee');
+  });
+});
+
+/**
+ * Issue #89, decision de Sylvain du 10/12. Sur une question d'identification,
+ * la description fidele d'une image donne la reponse a qui l'entend : le choix
+ * en image seule n'est donc pas accessible, et l'editeur le dit en proposant la
+ * saisie comme alternative. Ce n'est pas un refus : la question reste jouable.
+ */
+describe('imageSeule', () => {
+  const texte = proposition({ id: 'p1', rank: 1, label: 'la silla', isCorrect: true });
+
+  it('signale une proposition en image seule, en mode choix', () => {
+    const enImage = proposition({ id: 'p2', rank: 2, label: null, imageId: 'img-1', imageAlt: 'Une table' });
+    expect(imageSeule({ answerMode: 'choix', options: [texte, enImage] })).toBe(true);
+  });
+
+  /** Un libelle d'espaces n'affiche rien : l'image est seule quand meme. */
+  it('signale une image dont le libelle n est fait que d espaces', () => {
+    const enImage = proposition({ id: 'p2', rank: 2, label: '  ', imageId: 'img-1', imageAlt: 'Une table' });
+    expect(imageSeule({ answerMode: 'choix', options: [texte, enImage] })).toBe(true);
+  });
+
+  it('ne signale rien quand chaque image porte aussi un libelle', () => {
+    const illustree = proposition({ id: 'p2', rank: 2, label: 'la mesa', imageId: 'img-1', imageAlt: 'Une table' });
+    expect(imageSeule({ answerMode: 'choix', options: [texte, illustree] })).toBe(false);
+  });
+
+  it('ne signale rien en mode saisie, ou les propositions ne s affichent pas', () => {
+    const enImage = proposition({ id: 'p2', rank: 2, label: null, imageId: 'img-1', imageAlt: 'Une table' });
+    expect(imageSeule({ answerMode: 'saisie', options: [enImage] })).toBe(false);
   });
 });
