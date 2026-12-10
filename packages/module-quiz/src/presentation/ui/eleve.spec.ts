@@ -134,6 +134,17 @@ describe('peutRepondre', () => {
     expect(peutRepondre(true, 'InvalidAnswerError')).toBe(true);
   });
 
+  /**
+   * Relecture du 10/12 : une panne passagere (base indisponible, la passerelle
+   * envoie `InternalError`) n'a rien enregistre non plus. Bloquer l'eleve
+   * jusqu'a la fin de la question lui ferait perdre un point qu'il peut encore
+   * gagner.
+   */
+  it('rend la main apres un refus qui n a rien enregistre', () => {
+    expect(peutRepondre(true, 'InternalError')).toBe(true);
+    expect(peutRepondre(true, 'QuestionNotFoundError')).toBe(true);
+  });
+
   /** Trop tard, deja repondu, question fermee : reessayer ne changerait rien. */
   it('ne rend pas la main apres un refus definitif', () => {
     expect(peutRepondre(true, 'AnswerTooLateError')).toBe(false);
