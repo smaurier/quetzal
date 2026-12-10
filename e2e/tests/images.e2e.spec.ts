@@ -64,3 +64,48 @@ test('l image d une question se charge chez l animatrice et chez l eleve', async
 
   await contexte.close();
 });
+
+/**
+ * Issue #137 : le ramassage comparait l'identifiant de ligne aux références,
+ * qui sont des empreintes. Supprimer UN jeu de loto effaçait TOUTES les images
+ * du locataire, celles du quiz comprises. Le scénario réel, par les vraies
+ * routes : une image de quiz doit survivre à la suppression d'un jeu de loto.
+ */
+test('supprimer un jeu de loto n efface pas l image d une question de quiz', async ({ page }) => {
+  const auth = await bearer(page);
+  const api = page.request;
+  const banque = await json<{ id: string }>(
+    await api.post('/api/modules/quiz/banks', { headers: auth, data: { name: `e2e ramassage ${String(Date.now())}` } }),
+    'créer la banque');
+  const question = await json<{ id: string }>(
+    await api.post(`/api/modules/quiz/banks/${banque.id}/questions`, {
+      headers: auth,
+      data: { prompt: 'Comment dit-on chaise ?', answerMode: 'choix' },
+    }),
+    'ajouter la question');
+  await json(
+    await api.patch(`/api/modules/quiz/banks/${banque.id}/questions/${question.id}`, {
+      headers: auth,
+      data: {
+        options: [
+          { rank: 1, label: 'la silla', imageId: null, isCorrect: true },
+          { rank: 2, label: 'la mesa', imageId: null, isCorrect: false },
+        ],
+      },
+    }),
+    'poser les propositions');
+  const { imageId } = await json<{ imageId: string }>(
+    await api.post(`/api/modules/quiz/questions/${question.id}/image`, {
+      headers: auth,
+      data: { mimeType: 'image/png', data: PNG_1PX, alt: ALT },
+    }),
+    'téléverser l image');
+  expect((await api.get(`/api/modules/quiz/images/${imageId}`)).status()).toBe(200);
+
+  const jeu = await json<{ id: string }>(
+    await api.post('/api/modules/loto/decks', { headers: auth, data: { name: `e2e jeu jetable ${String(Date.now())}` } }),
+    'créer un jeu de loto');
+  expect((await api.delete(`/api/modules/loto/decks/${jeu.id}`, { headers: auth })).ok()).toBeTruthy();
+
+  expect((await api.get(`/api/modules/quiz/images/${imageId}`)).status(), 'l image du quiz doit survivre').toBe(200);
+});
