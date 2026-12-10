@@ -45,6 +45,30 @@ model AuditLog {
   @@index([action])
 }
 
+/// Images des modules, table du NOYAU sous son vrai nom (#81). Remplace
+/// `Loto_CardImage` en expand / contract : écriture double, puis lecture ici,
+/// puis suppression de l'ancienne, un déploiement chaque fois, parce que les
+/// migrations partent dans le buildCommand de Render pendant que l'ancienne
+/// instance sert encore (#52).
+///
+/// `moduleSlug` : le module qui l'a téléversée (#84, décision du 10/12). Le
+/// ramassage ne touche que les images des modules présents : retirer un module
+/// garde ses images. `updatedAt` : CLAUDE.md §9, que l'ancienne table oubliait.
+model ModuleImage {
+  id          String
+  tenantId    String
+  contentHash String   @db.VarChar(64)
+  mimeType    String   @db.VarChar(40)
+  bytes       Bytes
+  moduleSlug  String   @db.VarChar(40)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@id([id, tenantId])
+  @@unique([contentHash, tenantId])
+  @@index([tenantId, moduleSlug])
+}
+
 /// Images des modules. Remontée au noyau à l'issue #28, second consommateur :
 /// le module quiz (spec sous-projet 3, D11).
 ///

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { newId, rootPrisma } from '@quetzal/db';
+import { newId, Prisma, rootPrisma } from '@quetzal/db';
 import { getTenantScopedPrisma } from '../tenant/scoped-prisma.js';
 import type { CardImageStore, ImageReferenceProvider, StoredImage } from './image-store.js';
 
@@ -11,12 +11,16 @@ interface ImageRow {
   bytes: Uint8Array;
 }
 
+interface TableDImages {
+  findFirst(args: { where: Record<string, unknown> }): Promise<ImageRow | null>;
+  create(args: { data: Record<string, unknown> }): Promise<ImageRow>;
+  deleteMany(args: { where: Record<string, unknown> }): Promise<{ count: number }>;
+}
+
 interface LotoPrisma {
-  loto_CardImage: {
-    findFirst(args: { where: Record<string, unknown> }): Promise<ImageRow | null>;
-    create(args: { data: Record<string, unknown> }): Promise<ImageRow>;
-    deleteMany(args: { where: Record<string, unknown> }): Promise<{ count: number }>;
-  };
+  loto_CardImage: TableDImages;
+  /** #81 : la table du noyau sous son vrai nom, écrite en double à l'étape 1. */
+  moduleImage: TableDImages;
 }
 
 /**
@@ -25,6 +29,16 @@ interface LotoPrisma {
  * cf. `apps/api/src/app.module.ts`.
  */
 export const IMAGE_REFERENCE_PROVIDERS = 'ImageReferenceProviders';
+
+/**
+ * #81/#84 : le module qui téléverse. Chaque module le fournit à côté de son
+ * magasin (`useValue: 'loto'`), et l'image le retient : le ramassage ne
+ * touchera que les images des modules présents.
+ */
+export const IMAGE_MODULE_SLUG = 'ImageModuleSlug';
+
+/** Prisma : violation d'une contrainte d'unicité. */
+const UNICITE_VIOLEE = 'P2002';
 
 /**
  * `Loto_CardImage` a une clé composite `@@id([id, tenantId])` : voir
@@ -36,7 +50,9 @@ export class PrismaCardImageStore implements CardImageStore {
   constructor(
     @Optional()
     @Inject(IMAGE_REFERENCE_PROVIDERS)
-    private readonly fournisseurs: readonly ImageReferenceProvider[] = []) {}
+    private readonly fournisseurs: readonly ImageReferenceProvider[] = [],
+    @Inject(IMAGE_MODULE_SLUG)
+    private readonly moduleSlug: string) {}
 
   private get prisma(): LotoPrisma {
     return getTenantScopedPrisma() as unknown as LotoPrisma;
@@ -45,11 +61,35 @@ export class PrismaCardImageStore implements CardImageStore {
   async put(input: { mimeType: string; bytes: Uint8Array }): Promise<StoredImage> {
     const contentHash = createHash('sha256').update(input.bytes).digest('hex');
     const existing = await this.prisma.loto_CardImage.findFirst({ where: { contentHash } });
-    if (existing !== null) return existing;
-
-    return this.prisma.loto_CardImage.create({
+    const stored = existing ?? (await this.prisma.loto_CardImage.create({
       data: { id: newId(), contentHash, mimeType: input.mimeType, bytes: input.bytes },
-    });
+    }));
+    await this.ecrireDansLaTableDuNoyau(stored);
+    return stored;
+  }
+
+  /**
+   * #81, étape 1 : écriture DOUBLE. La table du noyau reçoit chaque image,
+   * même déjà connue de l'ancienne (une image téléversée avant la recopie, ou
+   * par l'ancienne instance pendant le déploiement), sous le MÊME identifiant.
+   * Une écriture concurrente du même contenu viole l'unicité : l'image est là,
+   * c'est le résultat voulu.
+   */
+  private async ecrireDansLaTableDuNoyau(image: ImageRow): Promise<void> {
+    if ((await this.prisma.moduleImage.findFirst({ where: { contentHash: image.contentHash } })) !== null) return;
+    try {
+      await this.prisma.moduleImage.create({
+        data: {
+          id: image.id,
+          contentHash: image.contentHash,
+          mimeType: image.mimeType,
+          bytes: image.bytes,
+          moduleSlug: this.moduleSlug,
+        },
+      });
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== UNICITE_VIOLEE) throw err;
+    }
   }
 
   /**
@@ -95,9 +135,10 @@ export class PrismaCardImageStore implements CardImageStore {
     // (`imageId: stored.contentHash`). Comparer l'identifiant de ligne rendait
     // TOUTE image orpheline : supprimer un jeu effaçait toutes celles du
     // locataire.
-    const { count } = await this.prisma.loto_CardImage.deleteMany({
-      where: { contentHash: { notIn: referencees } },
-    });
+    const critere = { where: { contentHash: { notIn: referencees } } };
+    const { count } = await this.prisma.loto_CardImage.deleteMany(critere);
+    // #81, étape 1 : dans les deux tables tant que dure l'écriture double.
+    await this.prisma.moduleImage.deleteMany(critere);
     return count;
   }
 }

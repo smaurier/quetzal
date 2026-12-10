@@ -13,7 +13,7 @@ import { OpenGameUseCase } from './application/open-game.use-case.js';
 import { ToggleMarkUseCase } from './application/toggle-mark.use-case.js';
 import type { DeckRepository } from './domain/ports/deck.repository.js';
 import type { GameRepository } from './domain/ports/game.repository.js';
-import { PrismaCardImageStore, type CardImageStore } from '@quetzal/core/images';
+import { IMAGE_MODULE_SLUG, PrismaCardImageStore, type CardImageStore } from '@quetzal/core/images';
 import { PrismaDeckRepository } from './infrastructure/prisma-deck.repository.js';
 import { PrismaGameRepository } from './infrastructure/prisma-game.repository.js';
 import { DeckController } from './presentation/deck.controller.js';
@@ -34,6 +34,8 @@ const IMAGES = 'LotoCardImageStore';
     { provide: DECKS, useClass: PrismaDeckRepository },
     { provide: GAMES, useClass: PrismaGameRepository },
     { provide: IMAGES, useClass: PrismaCardImageStore },
+    // #81/#84 : chaque image retient le module qui l'a téléversée.
+    { provide: IMAGE_MODULE_SLUG, useValue: 'loto' },
     {
       provide: RenameTeamUseCase,
       useFactory: (games: GameRepository) => new RenameTeamUseCase(games),

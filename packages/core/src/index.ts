@@ -19,5 +19,5 @@ export { empreinteDuBuild, VARIABLES_DE_COMMIT, type EnvironnementDeCommit } fro
 // sous-chemins d `exports` : il ne peut donc pas importer
 // `@quetzal/core/images`, que les modules utilisent. L hote qui cable les
 // fournisseurs passe par ici.
-export { PrismaCardImageStore, IMAGE_REFERENCE_PROVIDERS } from './images/index.js';
+export { PrismaCardImageStore, IMAGE_REFERENCE_PROVIDERS, IMAGE_MODULE_SLUG } from './images/index.js';
 export type { CardImageStore, StoredImage, ImageReferenceProvider } from './images/index.js';
