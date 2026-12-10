@@ -24,6 +24,12 @@ export const clientManifest: ClientModuleManifest = {
       // Projeté : la coquille mangerait la place du code d'entrée.
       layout: 'full',
     },
+    {
+      path: 'sessions/:sessionId/report',
+      component: () => import('./presentation/ui/session-report.js'),
+      requiredRoles: ['owner', 'creator'],
+      layout: 'shell',
+    },
   ],
   navItem: {
     icon: 'list-checks',
