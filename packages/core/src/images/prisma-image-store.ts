@@ -15,12 +15,9 @@ interface TableDImages {
   findFirst(args: { where: Record<string, unknown> }): Promise<ImageRow | null>;
   create(args: { data: Record<string, unknown> }): Promise<ImageRow>;
   deleteMany(args: { where: Record<string, unknown> }): Promise<{ count: number }>;
-  findMany(args: { select: { contentHash: true } }): Promise<{ contentHash: string }[]>;
 }
 
-interface LotoPrisma {
-  loto_CardImage: TableDImages;
-  /** #81 : la table du noyau sous son vrai nom, écrite en double à l'étape 1. */
+interface NoyauPrisma {
   moduleImage: TableDImages;
 }
 
@@ -42,7 +39,7 @@ export const IMAGE_MODULE_SLUG = 'ImageModuleSlug';
 const UNICITE_VIOLEE = 'P2002';
 
 /**
- * `Loto_CardImage` a une clé composite `@@id([id, tenantId])` : voir
+ * `ModuleImage` a une clé composite `@@id([id, tenantId])` : voir
  * `prisma-deck.repository.ts` pour la raison de s en tenir à `findFirst`/
  * `create` plutôt qu à `findUnique`.
  */
@@ -55,41 +52,25 @@ export class PrismaCardImageStore implements CardImageStore {
     @Inject(IMAGE_MODULE_SLUG)
     private readonly moduleSlug: string) {}
 
-  private get prisma(): LotoPrisma {
-    return getTenantScopedPrisma() as unknown as LotoPrisma;
+  private get prisma(): NoyauPrisma {
+    return getTenantScopedPrisma() as unknown as NoyauPrisma;
   }
 
   async put(input: { mimeType: string; bytes: Uint8Array }): Promise<StoredImage> {
     const contentHash = createHash('sha256').update(input.bytes).digest('hex');
-    const existing = await this.prisma.loto_CardImage.findFirst({ where: { contentHash } });
-    const stored = existing ?? (await this.prisma.loto_CardImage.create({
-      data: { id: newId(), contentHash, mimeType: input.mimeType, bytes: input.bytes },
-    }));
-    await this.ecrireDansLaTableDuNoyau(stored);
-    return stored;
-  }
-
-  /**
-   * #81, étape 1 : écriture DOUBLE. La table du noyau reçoit chaque image,
-   * même déjà connue de l'ancienne (une image téléversée avant la recopie, ou
-   * par l'ancienne instance pendant le déploiement), sous le MÊME identifiant.
-   * Une écriture concurrente du même contenu viole l'unicité : l'image est là,
-   * c'est le résultat voulu.
-   */
-  private async ecrireDansLaTableDuNoyau(image: ImageRow): Promise<void> {
-    if ((await this.prisma.moduleImage.findFirst({ where: { contentHash: image.contentHash } })) !== null) return;
+    const existante = await this.prisma.moduleImage.findFirst({ where: { contentHash } });
+    if (existante !== null) return existante;
     try {
-      await this.prisma.moduleImage.create({
-        data: {
-          id: image.id,
-          contentHash: image.contentHash,
-          mimeType: image.mimeType,
-          bytes: image.bytes,
-          moduleSlug: this.moduleSlug,
-        },
+      return await this.prisma.moduleImage.create({
+        data: { id: newId(), contentHash, mimeType: input.mimeType, bytes: input.bytes, moduleSlug: this.moduleSlug },
       });
     } catch (err) {
+      // Deux téléversements concurrents du même contenu : le second viole
+      // l'unicité, l'image est là, c'est elle qu'on rend.
       if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== UNICITE_VIOLEE) throw err;
+      const gagnante = await this.prisma.moduleImage.findFirst({ where: { contentHash } });
+      if (gagnante === null) throw err;
+      return gagnante;
     }
   }
 
@@ -102,7 +83,7 @@ export class PrismaCardImageStore implements CardImageStore {
    * cloisonnés.
    */
   async findByHash(contentHash: string): Promise<StoredImage | null> {
-    const racine = rootPrisma as unknown as LotoPrisma;
+    const racine = rootPrisma as unknown as NoyauPrisma;
     return racine.moduleImage.findFirst({ where: { contentHash } });
   }
 
@@ -142,12 +123,6 @@ export class PrismaCardImageStore implements CardImageStore {
     const presents = [...new Set(this.fournisseurs.map((fournisseur) => fournisseur.moduleSlug))];
     const { count } = await this.prisma.moduleImage.deleteMany({
       where: { moduleSlug: { in: presents }, contentHash: { notIn: referencees } },
-    });
-
-    // #81, tant que l'ancienne table vit : elle suit ce que le noyau garde.
-    const restantes = await this.prisma.moduleImage.findMany({ select: { contentHash: true } });
-    await this.prisma.loto_CardImage.deleteMany({
-      where: { contentHash: { notIn: [...referencees, ...restantes.map((image) => image.contentHash)] } },
     });
     return count;
   }
