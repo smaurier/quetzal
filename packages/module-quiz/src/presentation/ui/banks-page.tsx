@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { apiClient } from '@quetzal/core/client';
 import { Button, Card, Input, Label } from '@quetzal/ui';
+import type { SessionMode } from '../../domain/session-mode.js';
+import type { SessionStatus } from '../../domain/session-status.js';
 
 interface BankSummary {
   id: string;
@@ -11,15 +13,50 @@ interface BankSummary {
   questionCount: number;
 }
 
+/** Ce que la liste lit d'une séance : la route rend bien plus, rien d'autre ne sert ici. */
+interface SessionSummary {
+  id: string;
+  deckId: string | null;
+  mode: SessionMode;
+  status: SessionStatus;
+  joinCode: string;
+  participants: readonly unknown[];
+}
+
+/** Exhaustif : un statut ajouté au domaine ne compile pas tant qu'il n'a pas son libellé. */
+const CLE_STATUT: Readonly<Record<SessionStatus, string>> = {
+  brouillon: 'module.quiz.session.stateDraft',
+  ouverte: 'module.quiz.session.stateOpen',
+  'en-cours': 'module.quiz.session.stateRunning',
+  terminee: 'module.quiz.session.stateFinished',
+};
+
 export default function BanksPage() {
   const t = useTranslations();
   const [banks, setBanks] = useState<BankSummary[] | null>(null);
+  const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [nom, setNom] = useState('');
 
   async function recharger(): Promise<void> {
     const res = await apiClient().apiFetch('/api/modules/quiz/banks');
     const corps = (await res.json()) as { banks: BankSummary[] };
     setBanks(corps.banks);
+  }
+
+  // Sans cette liste, une séance n'est retrouvable que par son adresse : une
+  // fenêtre fermée par erreur pendant le cours, et Elda perd sa séance.
+  useEffect(() => {
+    void (async () => {
+      const res = await apiClient().apiFetch('/api/modules/quiz/sessions');
+      if (!res.ok) return;
+      const corps = (await res.json()) as { sessions: SessionSummary[] };
+      setSessions(corps.sessions);
+    })();
+  }, []);
+
+  function nomDeBanque(deckId: string | null): string {
+    const banque = deckId === null ? undefined : banks?.find((b) => b.id === deckId);
+    return banque?.name ?? t('module.quiz.session.bankDeleted');
   }
 
   useEffect(() => {
@@ -67,6 +104,30 @@ export default function BanksPage() {
           </li>
         ))}
       </ul>
+
+      <section aria-labelledby="quiz-seances" className="flex flex-col gap-2">
+        <h2 id="quiz-seances" className="text-xl font-semibold">
+          {t('module.quiz.session.listTitle')}
+        </h2>
+        {sessions !== null && sessions.length === 0 && <p>{t('module.quiz.session.listEmpty')}</p>}
+        <ul className="flex flex-col gap-2" data-testid="quiz-sessions">
+          {(sessions ?? []).map((session) => (
+            <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 rounded border px-4 py-2">
+              <span>
+                {t('module.quiz.session.listItem', {
+                  bank: nomDeBanque(session.deckId),
+                  mode: t(session.mode === 'defi' ? 'module.quiz.session.modeShortDefi' : 'module.quiz.session.modeShortControle'),
+                  status: t(CLE_STATUT[session.status]),
+                  count: session.participants.length,
+                })}
+              </span>
+              <a href={`/modules/quiz/sessions/${session.id}`}>
+                {t('module.quiz.session.openSession', { code: session.joinCode })}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
     </Card>
   );
 }

@@ -81,7 +81,21 @@
         "errorTransition": "Esta acción no es posible en el estado actual de la sesión",
         "errorTimeLimit": "Una pregunta no tiene un tiempo válido para el modo desafío",
         "errorNotFound": "Esta sesión no existe",
-        "errorGeneric": "La acción ha fallado. Inténtalo de nuevo."
+        "errorGeneric": "La acción ha fallado. Inténtalo de nuevo.",
+        "errorMaxParticipants": "El número de participantes va de 1 a {participants}",
+        "errorTimeLimitRequired": "Un desafío necesita un tiempo por defecto",
+        "errorTimeLimitRange": "El tiempo va de {min} a {max} segundos",
+        "listTitle": "Sesiones",
+        "listEmpty": "Todavía no hay sesiones",
+        "listItem": "{bank} · {mode} · {status} · {count, plural, one {# participante} other {# participantes}}",
+        "openSession": "Abrir la sesión {code}",
+        "bankDeleted": "Banco eliminado",
+        "modeShortDefi": "Desafío",
+        "modeShortControle": "Control",
+        "stateDraft": "en preparación",
+        "stateOpen": "inscripciones abiertas",
+        "stateRunning": "en curso",
+        "stateFinished": "terminada"
       },
       "countdown": {
         "secondsLeft": "{count, plural, one {# segundo restante} other {# segundos restantes}}"

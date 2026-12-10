@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { apiClient } from '@quetzal/core/client';
 import { Button, Card, Input, Label } from '@quetzal/ui';
+import { NouvelleSeanceForm } from './nouvelle-seance-form.js';
 import {
   MAX_PROPOSITIONS,
   ajouterProposition,
@@ -168,6 +169,10 @@ export default function BankEditor(props: Props) {
         <Label htmlFor="quiz-bank-name">{t('module.quiz.editor.bankName')}</Label>
         <Input id="quiz-bank-name" value={bank.name} readOnly />
       </div>
+
+      {/* Une banque vide ne se joue pas : la proposer enverrait Elda sur un
+          refus au démarrage, devant la classe. */}
+      {bank.questions.length > 0 && <NouvelleSeanceForm deckId={bank.id} />}
 
       <Button onClick={() => void ajouter()}>{t('module.quiz.editor.addQuestion')}</Button>
 
