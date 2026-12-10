@@ -4,7 +4,7 @@ import { RenameTeamUseCase } from './rename-team.use-case.js';
 import { FakeGameRepository } from './testing/fake-repositories.js';
 import type { GameSettings } from '../domain/ports/game.repository.js';
 
-const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null };
+const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 0, maxTeams: 6, guestLocale: null, showCardNames: true };
 
 async function build() {
   const games = new FakeGameRepository();

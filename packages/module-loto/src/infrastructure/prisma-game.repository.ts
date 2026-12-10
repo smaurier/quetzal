@@ -75,6 +75,7 @@ export class PrismaGameRepository implements GameRepository {
         falseClaimPenaltyDraws: row.falseClaimPenaltyDraws,
         maxTeams: row.maxTeams,
         guestLocale: row.guestLocale,
+        showCardNames: row.showCardNames,
       },
       lastDrawOrder,
       patternIndex: row.patternIndex,
@@ -120,6 +121,7 @@ export class PrismaGameRepository implements GameRepository {
         falseClaimPenaltyDraws: input.settings.falseClaimPenaltyDraws,
         maxTeams: input.settings.maxTeams,
         guestLocale: input.settings.guestLocale,
+        showCardNames: input.settings.showCardNames,
       },
     });
     return this.toState(row, 0);

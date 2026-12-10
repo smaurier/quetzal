@@ -5,7 +5,7 @@ import { JoinGameUseCase } from './join-game.use-case.js';
 import { FakeGameRepository } from './testing/fake-repositories.js';
 import type { GameSettings } from '../domain/ports/game.repository.js';
 
-const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null };
+const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true };
 
 async function build(overrides: { maxTeams?: number } = {}) {
   const games = new FakeGameRepository();

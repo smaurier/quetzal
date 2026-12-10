@@ -10,7 +10,7 @@ import { ClaimUseCase } from './claim.use-case.js';
 import { FakeGameRepository, RecordingEventBus } from './testing/fake-repositories.js';
 import type { GameSettings } from '../domain/ports/game.repository.js';
 
-const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null };
+const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true };
 const TABLA = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p'];
 
 async function build(penalty = 3) {
@@ -41,7 +41,7 @@ async function draw(games: FakeGameRepository, gameId: string, cardIds: string[]
   for (const cardId of cardIds) await games.appendDraw(gameId, ++order, cardId);
 }
 
-const DEUX: GameSettings = { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null };
+const DEUX: GameSettings = { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true };
 
 /**
  * Permutation de TABLA où aucune ligne, colonne ni diagonale ne contient les
@@ -211,7 +211,7 @@ describe('ClaimUseCase', () => {
 
   it('la derniere figure gagnee termine la partie', async () => {
     const { games, useCase, game, team } = await buildGagnant({
-      patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null,
+      patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true,
     });
 
     await useCase.execute({ gameId: game.id, teamId: team.id });
@@ -282,7 +282,7 @@ describe('ClaimUseCase', () => {
 
   it('outcome game-finished sur la derniere figure gagnee', async () => {
     const { useCase, game, team } = await buildGagnant({
-      patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null,
+      patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true,
     });
 
     const result = await useCase.execute({ gameId: game.id, teamId: team.id });

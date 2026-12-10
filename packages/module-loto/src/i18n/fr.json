@@ -23,6 +23,9 @@
         "cardImage": "Choisir une image pour la carte {rank}"
       },
       "game": {
+        "showCardNames": "Afficher les noms sur les cartes",
+        "hiddenNamesWarning": "Noms masqués : ce mode n est pas jouable pour un élève qui ne voit pas les images. Gardez la version avec les noms pour lui.",
+        "errorCardWithoutImage": "Une carte de ce jeu n a pas d image : nom masqué, elle n aurait rien à montrer. Ajoutez-lui une image, ou gardez les noms.",
         "create": "Nouvelle partie",
         "maxTeams": "Nombre maximum d équipes",
         "patterns": "Figures à enchaîner",
@@ -60,6 +63,7 @@
         "renameAction": "Renommer"
       },
       "player": {
+        "cardN": "Carte {n}",
         "claim": "¡Lotería!",
         "youWon": "Vous avez gagné !",
         "blocked": "Réclamation bloquée jusqu au tirage {draw}",
