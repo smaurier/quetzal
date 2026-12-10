@@ -28,9 +28,9 @@ function seanceJouee(deckId: string | null = 'bank-1') {
     status: 'terminee',
     questions: [q1, q2],
     participants: [
-      { id: 'p-1', participantIndex: 1, name: 'Les lynx', score: 2200, memberNames: ['Ana'] },
-      { id: 'p-2', participantIndex: 2, name: null, score: 1000, memberNames: ['Bea', 'Cal'] },
-      { id: 'p-3', participantIndex: 3, name: null, score: 0, memberNames: ['Dan'] },
+      { id: 'p-1', participantIndex: 1, name: 'Les lynx', score: 2200, joinedAt: new Date(0), memberNames: ['Ana'] },
+      { id: 'p-2', participantIndex: 2, name: null, score: 1000, joinedAt: new Date(0), memberNames: ['Bea', 'Cal'] },
+      { id: 'p-3', participantIndex: 3, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Dan'] },
     ],
   }));
 
@@ -51,7 +51,7 @@ function classementDe(participants: { id: string; index: number; name: string | 
     status: 'terminee',
     questions: [q1],
     participants: participants.map((p) => ({
-      id: p.id, participantIndex: p.index, name: p.name, score: p.score, memberNames: [`m-${p.id}`],
+      id: p.id, participantIndex: p.index, name: p.name, score: p.score, joinedAt: new Date(0), memberNames: [`m-${p.id}`],
     })),
   }));
   return { sessions, q1, useCase: new SessionReportUseCase(sessions) };
@@ -115,7 +115,7 @@ describe('SessionReportUseCase', () => {
 
   it('departage deux labels identiques par le numero d arrivee, jamais par l ordre recu', () => {
     const participant = (id: string, participantIndex: number) =>
-      ({ id, participantIndex, name: 'Lynx', score: 500, memberNames: ['m'] });
+      ({ id, participantIndex, name: 'Lynx', score: 500, joinedAt: new Date(0), memberNames: ['m'] });
 
     const classement = construireClassement([participant('tard', 2), participant('tot', 1)], [], []);
 
@@ -217,7 +217,7 @@ describe('SessionReportUseCase', () => {
     sessions.add(sessionOf({
       status: 'terminee',
       questions: [frozenQuestionOf(1, { openedAt: new Date(T0), closedAt: new Date(T0 + 1) })],
-      participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 0, memberNames: ['Ana'] }],
+      participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Ana'] }],
     }));
     const useCase = new SessionReportUseCase(sessions);
 
@@ -239,7 +239,7 @@ describe('SessionReportUseCase', () => {
     sessions.add(sessionOf({
       status: 'terminee',
       questions: [jouee, jamais],
-      participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 0, memberNames: ['Ana'] }],
+      participants: [{ id: 'p-1', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Ana'] }],
     }));
     sessions.poserReponse(reponse(jamais.id, 'p-1', 'g-1', false, 100, 0));
     const useCase = new SessionReportUseCase(sessions);

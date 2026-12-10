@@ -25,6 +25,7 @@ describe('etaitLa', () => {
 
   /** Une seance interrompue laisse une question ouverte : tout present a pu y repondre. */
   it('compte tout eleve pour une question jamais fermee', () => {
-    expect(etaitLa(new Date(T0 + 30_000), { openedAt: new Date(T0), closedAt: null })).toBe(true);
+    const jamaisFermee = { openedAt: new Date(T0), closedAt: null };
+    expect(etaitLa(new Date(T0 + 30_000), jamaisFermee)).toBe(true);
   });
 });

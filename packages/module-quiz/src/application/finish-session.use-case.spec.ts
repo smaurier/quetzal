@@ -31,8 +31,8 @@ function reponse(sessionQuestionId: string, participantId: string, isCorrect: bo
 }
 
 const PARTICIPANTS = [
-  { id: 'p-1', participantIndex: 1, name: 'Les lynx', score: 2200, memberNames: ['Ana'] },
-  { id: 'p-2', participantIndex: 2, name: null, score: 1000, memberNames: ['Bea'] },
+  { id: 'p-1', participantIndex: 1, name: 'Les lynx', score: 2200, joinedAt: new Date(0), memberNames: ['Ana'] },
+  { id: 'p-2', participantIndex: 2, name: null, score: 1000, joinedAt: new Date(0), memberNames: ['Bea'] },
 ];
 
 describe('FinishSessionUseCase', () => {
@@ -234,8 +234,8 @@ describe('FinishSessionUseCase', () => {
       status: 'en-cours',
       questions: [q1],
       participants: [
-        { id: 'a', participantIndex: 1, name: 'A', score: 500, memberNames: ['x'] },
-        { id: 'b', participantIndex: 2, name: 'B', score: 500, memberNames: ['y'] },
+        { id: 'a', participantIndex: 1, name: 'A', score: 500, joinedAt: new Date(0), memberNames: ['x'] },
+        { id: 'b', participantIndex: 2, name: 'B', score: 500, joinedAt: new Date(0), memberNames: ['y'] },
       ],
     }));
     sessions.poserReponse(reponse(q1.id, 'a', false));
