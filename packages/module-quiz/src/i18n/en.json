@@ -79,7 +79,21 @@
         "errorTransition": "This action is not possible in the current state of the session",
         "errorTimeLimit": "A question has no valid time limit for challenge mode",
         "errorNotFound": "This session does not exist",
-        "errorGeneric": "The action failed. Please try again."
+        "errorGeneric": "The action failed. Please try again.",
+        "errorMaxParticipants": "The number of participants ranges from 1 to {participants}",
+        "errorTimeLimitRequired": "A challenge needs a default time limit",
+        "errorTimeLimitRange": "The time limit ranges from {min} to {max} seconds",
+        "listTitle": "Sessions",
+        "listEmpty": "No session yet",
+        "listItem": "{bank} · {mode} · {status} · {count, plural, one {# participant} other {# participants}}",
+        "openSession": "Open session {code}",
+        "bankDeleted": "Deleted bank",
+        "modeShortDefi": "Challenge",
+        "modeShortControle": "Quiz",
+        "stateDraft": "in preparation",
+        "stateOpen": "open for joining",
+        "stateRunning": "running",
+        "stateFinished": "finished"
       },
       "countdown": {
         "secondsLeft": "{count, plural, one {# second left} other {# seconds left}}"
