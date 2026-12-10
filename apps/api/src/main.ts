@@ -9,6 +9,9 @@ import { QuetzalIoAdapter } from './ws/quetzal-io.adapter';
 import { buildWsRegistry } from './ws/ws-policies';
 import { handshakeVerifiers } from './ws/handshake-verifiers';
 import { WsPermissionsGuard } from './ws/ws-permissions.guard';
+import { buildHttpRegistry } from './http/http-policies';
+import { HttpPermissionsGuard } from './http/http-permissions.guard';
+import { roleOf } from './auth/role-of';
 import helmet from 'helmet';
 import { logger, eventBus, guestPolicies } from '@quetzal/core';
 import { rootPrisma } from '@quetzal/db';
@@ -43,7 +46,8 @@ async function bootstrap() {
   // WebSockets: identity resolved once at handshake,every message checked against the manifest.
   const wsRegistry = buildWsRegistry(manifests);
   app.useWebSocketAdapter(new QuetzalIoAdapter(app, { registry: wsRegistry, verifiers: handshakeVerifiers }));
-  app.useGlobalGuards(new WsPermissionsGuard(wsRegistry));
+  // HTTP : chaque route de module contre sa matrice, comme les messages (#113).
+  app.useGlobalGuards(new WsPermissionsGuard(wsRegistry), new HttpPermissionsGuard(buildHttpRegistry(manifests), roleOf));
 
   app.use(helmet({ contentSecurityPolicy: false }));
 

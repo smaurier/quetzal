@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { verifyGuestToken, type HandshakeVerifiers, type UserTokenClaims } from '@quetzal/core';
-import { rootPrisma } from '@quetzal/db';
 import { jwksUrl } from '../auth/jwks-url.js';
+import { roleOf } from '../auth/role-of.js';
 import { claimsFromPayload } from './claims-from-payload.js';
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
@@ -12,19 +12,6 @@ function getJwks(): ReturnType<typeof createRemoteJWKSet> {
     jwks = createRemoteJWKSet(jwksUrl(hostUrl), { cooldownDuration: 30_000, cacheMaxAge: 24 * 3600_000 });
   }
   return jwks;
-}
-
-/**
- * The Better-Auth JWT carries no role (the organization plugin has no synchronous member
- * lookup), so the role is read from the membership at handshake time — once per connection.
- */
-async function roleOf(userId: string, tenantId: string | null): Promise<string | undefined> {
-  if (!tenantId) return undefined;
-  const member = await rootPrisma.member.findFirst({
-    where: { userId, organizationId: tenantId },
-    select: { role: true },
-  });
-  return member?.role;
 }
 
 export const handshakeVerifiers: HandshakeVerifiers = {

@@ -12,6 +12,7 @@ export { InMemoryGuestPolicies, guestPolicies, type GuestPolicies } from './gues
 export { admitGuest, type GuestAdmission, type GuestRefusalCode } from './guest/guest-admission.js';
 export { TenantScopeViolationError } from '@quetzal/db';
 export { DomainError, TenantContextMissingError } from './errors.js';
+export { canCallHttpRoute, routeKeysOf, getControllerClasses } from './http/route-permissions.js';
 export { resolveSocketIdentity, canEmitWsEvent, WsUnauthenticatedError, type HandshakeAuth, type NamespacePolicy, type HandshakeVerifiers, type SocketIdentity, type UserTokenClaims } from './ws/handshake.js';
 export { empreinteDuBuild, VARIABLES_DE_COMMIT, type EnvironnementDeCommit } from './empreinte-du-build.js';
 // `apps/api` est en `moduleResolution: Node`, qui ne sait pas lire les
