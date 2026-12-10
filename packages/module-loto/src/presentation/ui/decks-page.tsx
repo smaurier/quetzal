@@ -43,6 +43,7 @@ export default function DecksPage() {
   const [penalty, setPenalty] = useState(0);
   const locale = useLocale();
   const [forceLocale, setForceLocale] = useState(false);
+  const [showCardNames, setShowCardNames] = useState(true);
 
   const reload = useCallback(async () => {
     const res = await apiClient().apiFetch('/api/modules/loto/decks');
@@ -124,11 +125,13 @@ export default function DecksPage() {
         // ne recoit pas son cookie, et sa langue enregistree en base peut
         // differer de celle de son ecran.
         guestLocale: forceLocale ? locale : null,
+        showCardNames,
       }),
     });
     if (!res.ok) {
       const body = (await res.json()) as { error?: string };
-      setError(body.error ?? String(res.status));
+      // #107 : le refus le plus probable de ce formulaire, dit en clair.
+      setError(body.error === 'card_without_image_error' ? tGame('errorCardWithoutImage') : body.error ?? String(res.status));
       return;
     }
     const game = (await res.json()) as { id: string };
@@ -141,7 +144,11 @@ export default function DecksPage() {
     <Card className="space-y-6 p-6">
       <h1 className="text-2xl font-semibold">{t('title')}</h1>
 
-      {error !== null && <p role="alert">{error === 'deck_locked_error' ? t('locked') : error}</p>}
+      {error !== null && (
+        <p role="alert" data-testid="decks-error">
+          {error === 'deck_locked_error' ? t('locked') : error}
+        </p>
+      )}
 
       {decks.length === 0 && <p>{t('empty')}</p>}
 
@@ -230,6 +237,21 @@ export default function DecksPage() {
             />
             {tGame('forceLocale')}
           </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={showCardNames}
+              onChange={(event) => setShowCardNames(event.target.checked)}
+              data-testid="show-card-names"
+            />
+            {tGame('showCardNames')}
+          </label>
+          {/* #107, décision du 10/12 : un avertissement, comme l'image seule du quiz. */}
+          {!showCardNames && (
+            <p role="status" className="text-sm" data-testid="hidden-names-warning">
+              {tGame('hiddenNamesWarning')}
+            </p>
+          )}
           <Button
             disabled={gameDeckId === '' || patterns.length === 0}
             onClick={() => void createGame()}

@@ -47,6 +47,7 @@ export class GameController {
         maxTeams: parsed.data.maxTeams,
         falseClaimPenaltyDraws: parsed.data.falseClaimPenaltyDraws,
         guestLocale: parsed.data.guestLocale ?? null,
+        showCardNames: parsed.data.showCardNames ?? true,
       },
     });
   }

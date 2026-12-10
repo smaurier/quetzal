@@ -7,6 +7,13 @@ export class DeckTooSmallError extends DomainError {
   }
 }
 
+/** #107 : une carte sans image dont le nom est masqué n'aurait rien à montrer. */
+export class CardWithoutImageError extends DomainError {
+  constructor(count: number) {
+    super(`Masquer les noms : ${String(count)} carte(s) de ce jeu n'ont pas d'image et n'auraient rien à montrer`);
+  }
+}
+
 export class InvalidGameTransitionError extends DomainError {
   constructor(from: string, to: string) {
     super(`Transition de partie interdite : ${from} vers ${to}`);

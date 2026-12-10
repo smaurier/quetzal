@@ -23,6 +23,9 @@
         "cardImage": "Elegir una imagen para la carta {rank}"
       },
       "game": {
+        "showCardNames": "Mostrar los nombres en las cartas",
+        "hiddenNamesWarning": "Nombres ocultos: este modo no es jugable para un alumno que no ve las imágenes. Mantén la versión con nombres para él.",
+        "errorCardWithoutImage": "Una carta de este mazo no tiene imagen: con el nombre oculto, no mostraría nada. Añádele una imagen, o mantén los nombres.",
         "create": "Nueva partida",
         "maxTeams": "Número máximo de equipos",
         "patterns": "Figuras a encadenar",
@@ -60,6 +63,7 @@
         "renameAction": "Renombrar"
       },
       "player": {
+        "cardN": "Carta {n}",
         "claim": "¡Lotería!",
         "youWon": "¡Ganaste!",
         "blocked": "Lotería bloqueada hasta la carta {draw}",

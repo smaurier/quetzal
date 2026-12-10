@@ -20,6 +20,7 @@ export interface SnapshotGame {
   /** Aplatie comme ses voisines : SnapshotGame n a pas d objet `settings`.
    *  L ecran de l animatrice en a besoin pour mettre `&lang=` sur le lien. */
   guestLocale: string | null;
+  showCardNames: boolean;
   lastDrawOrder: number;
   remainingCardCount: number;
   wonByTeamId: string | null;
@@ -82,7 +83,11 @@ export class GameSnapshotUseCase {
         teamId: team.id,
         cards: team.cardIds.flatMap((cardId) => {
           const card = byId.get(cardId);
-          return card === undefined ? [] : [card];
+          if (card === undefined) return [];
+          // #107 : masqué à l'écran, le nom ne doit pas partir vers le
+          // téléphone non plus (onglet réseau). L'image reste, c'est elle
+          // que l'élève cherche.
+          return [game.settings.showCardNames ? card : { ...card, label: '' }];
         }),
         markedCardIds: team.markedCardIds,
         blockedUntilDraw: team.blockedUntilDraw,
@@ -101,6 +106,7 @@ export class GameSnapshotUseCase {
         joinCode: game.joinCode,
         maxTeams: game.settings.maxTeams,
         guestLocale: game.settings.guestLocale,
+        showCardNames: game.settings.showCardNames,
         falseClaimPenaltyDraws: game.settings.falseClaimPenaltyDraws,
         lastDrawOrder: game.lastDrawOrder,
         remainingCardCount: frozen.length - drawnCardIds.length,

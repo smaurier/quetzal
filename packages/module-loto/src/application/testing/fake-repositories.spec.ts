@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { FakeGameRepository } from './fake-repositories.js';
 import type { GameSettings } from '../../domain/ports/game.repository.js';
 
-const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null };
+const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true };
 
 async function aGame(games: FakeGameRepository, joinCode = 'AAA111') {
   return games.create({ deckId: 'deck-1', createdBy: 'owner-1', joinCode, settings: { ...SETTINGS } });

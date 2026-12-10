@@ -23,6 +23,9 @@
         "cardImage": "Choose an image for card {rank}"
       },
       "game": {
+        "showCardNames": "Show names on the cards",
+        "hiddenNamesWarning": "Hidden names: this mode cannot be played by a student who cannot see the images. Keep the version with names for them.",
+        "errorCardWithoutImage": "A card in this deck has no image: with its name hidden, it would show nothing. Add an image, or keep the names.",
         "create": "New game",
         "maxTeams": "Maximum number of teams",
         "patterns": "Patterns to chain",
@@ -60,6 +63,7 @@
         "renameAction": "Rename"
       },
       "player": {
+        "cardN": "Card {n}",
         "claim": "¡Lotería!",
         "youWon": "You won!",
         "blocked": "Claim blocked until draw {draw}",
