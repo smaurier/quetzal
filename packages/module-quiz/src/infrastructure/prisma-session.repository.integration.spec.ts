@@ -227,6 +227,26 @@ describe('PrismaSessionRepository (intégration)', () => {
     expect(retrouve?.memberNames).toEqual(['Ana']);
   });
 
+  /** Issue #124 : sans l'heure d'arrivee, un eleve entre en cours de seance est compte absent avant d'etre la. */
+  it('relit l heure d arrivee de chaque participant', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const deckId = await unJeu(tenantId, ownerId);
+    const repo = new PrismaSessionRepository();
+    const session = await inTenant(tenantId, ownerId, () =>
+      repo.create({
+        deckId, mode: 'controle', maxParticipants: 6, defaultTimeLimit: null,
+        guestLocale: null, joinCode: 'ARRI0001', createdBy: ownerId,
+      }));
+    const avant = Date.now();
+    const cree = await inTenant(tenantId, ownerId, () =>
+      repo.ajouterParticipant({ sessionId: session.id, participantIndex: 1, guestId: 'g-8', displayName: 'Ana' }));
+    const relue = await inTenant(tenantId, ownerId, () => repo.findById(session.id));
+
+    expect(cree.joinedAt).toBeInstanceOf(Date);
+    expect(relue?.participants[0]?.joinedAt.getTime()).toBe(cree.joinedAt.getTime());
+    expect(Math.abs(cree.joinedAt.getTime() - avant)).toBeLessThan(60_000);
+  });
+
   it('cloisonne les seances entre locataires', async () => {
     const voisin = await seedTenant();
     const chezNous = await seedTenant();
