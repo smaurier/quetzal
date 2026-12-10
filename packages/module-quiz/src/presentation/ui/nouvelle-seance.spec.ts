@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { lireNouvelleSeance, PARTICIPANTS_MAX } from './nouvelle-seance.js';
+
+/**
+ * Le formulaire de creation de seance, lu hors du JSX. Il refuse ce que la
+ * route refuserait, AVANT l'envoi : un 400 devant la classe ne dit pas a Elda
+ * quel champ corriger.
+ */
+describe('lireNouvelleSeance', () => {
+  it('lit un defi complet', () => {
+    expect(lireNouvelleSeance('b1', { mode: 'defi', maxParticipants: '30', defaultTimeLimit: '20' })).toEqual({
+      ok: true,
+      corps: { deckId: 'b1', mode: 'defi', maxParticipants: 30, defaultTimeLimit: 20 },
+    });
+  });
+
+  /**
+   * ⛔ D6 : le controle n'a pas de minuteur. Envoyer le delai saisi avant de
+   * changer de mode laisserait croire qu'il compte.
+   */
+  it('n envoie aucun delai en mode controle, quoi qu il reste dans le champ', () => {
+    expect(lireNouvelleSeance('b1', { mode: 'controle', maxParticipants: '30', defaultTimeLimit: '20' })).toEqual({
+      ok: true,
+      corps: { deckId: 'b1', mode: 'controle', maxParticipants: 30, defaultTimeLimit: null },
+    });
+    expect(lireNouvelleSeance('b1', { mode: 'controle', maxParticipants: '30', defaultTimeLimit: '' })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  /** La meme regle que `createSessionSchema` : un defi demande un delai par defaut. */
+  it('exige un delai pour un defi', () => {
+    expect(lireNouvelleSeance('b1', { mode: 'defi', maxParticipants: '30', defaultTimeLimit: '' })).toEqual({
+      ok: false,
+      cle: 'errorTimeLimitRequired',
+    });
+  });
+
+  it('borne le delai d un defi a celles de la spec', () => {
+    expect(lireNouvelleSeance('b1', { mode: 'defi', maxParticipants: '30', defaultTimeLimit: '2' })).toEqual({
+      ok: false,
+      cle: 'errorTimeLimitRange',
+    });
+    expect(lireNouvelleSeance('b1', { mode: 'defi', maxParticipants: '30', defaultTimeLimit: '121' })).toEqual({
+      ok: false,
+      cle: 'errorTimeLimitRange',
+    });
+    expect(lireNouvelleSeance('b1', { mode: 'defi', maxParticipants: '30', defaultTimeLimit: '3' })).toMatchObject({
+      ok: true,
+    });
+    expect(lireNouvelleSeance('b1', { mode: 'defi', maxParticipants: '30', defaultTimeLimit: '120' })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  /** Le plafond de la CHECK `Quiz_Session_maxParticipants_check`, emprunte au loto (#82). */
+  it('borne le nombre de participants', () => {
+    expect(PARTICIPANTS_MAX).toBe(60);
+    for (const refuse of ['0', '61', '']) {
+      expect(lireNouvelleSeance('b1', { mode: 'controle', maxParticipants: refuse, defaultTimeLimit: '' })).toEqual({
+        ok: false,
+        cle: 'errorMaxParticipants',
+      });
+    }
+  });
+
+  /** `Number('2.5')` vaut 2.5 et `Number(' ')` vaut 0 : la route refuserait les deux. */
+  it('refuse un nombre qui n est pas un entier', () => {
+    expect(lireNouvelleSeance('b1', { mode: 'controle', maxParticipants: '2.5', defaultTimeLimit: '' })).toEqual({
+      ok: false,
+      cle: 'errorMaxParticipants',
+    });
+    expect(lireNouvelleSeance('b1', { mode: 'defi', maxParticipants: '30', defaultTimeLimit: '1e1' })).toEqual({
+      ok: false,
+      cle: 'errorTimeLimitRange',
+    });
+  });
+});

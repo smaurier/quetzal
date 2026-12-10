@@ -79,7 +79,21 @@
         "errorTransition": "Cette action n est pas possible dans l état actuel de la séance",
         "errorTimeLimit": "Une question n a pas de délai valable pour le mode défi",
         "errorNotFound": "Cette séance n existe pas",
-        "errorGeneric": "L action a échoué. Réessayez."
+        "errorGeneric": "L action a échoué. Réessayez.",
+        "errorMaxParticipants": "Le nombre de participants va de 1 à {participants}",
+        "errorTimeLimitRequired": "Un défi demande un délai par défaut",
+        "errorTimeLimitRange": "Le délai va de {min} à {max} secondes",
+        "listTitle": "Séances",
+        "listEmpty": "Aucune séance pour l instant",
+        "listItem": "{bank} · {mode} · {status} · {count, plural, one {# participant} other {# participants}}",
+        "openSession": "Ouvrir la séance {code}",
+        "bankDeleted": "Banque supprimée",
+        "modeShortDefi": "Défi",
+        "modeShortControle": "Contrôle",
+        "stateDraft": "en préparation",
+        "stateOpen": "entrées ouvertes",
+        "stateRunning": "en cours",
+        "stateFinished": "terminée"
       },
       "countdown": {
         "secondsLeft": "{count, plural, one {# seconde restante} other {# secondes restantes}}"
