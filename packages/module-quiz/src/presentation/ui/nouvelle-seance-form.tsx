@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { apiClient } from '@quetzal/core/client';
 import { Button, Input, Label } from '@quetzal/ui';
@@ -18,17 +18,22 @@ export function NouvelleSeanceForm({ deckId }: { deckId: string }) {
   const [defaultTimeLimit, setDefaultTimeLimit] = useState('20');
   const [erreur, setErreur] = useState<CleNouvelleSeance | 'errorGeneric' | null>(null);
   const [enVol, setEnVol] = useState(false);
+  // Lu au moment de l'appui, pas à celui du rendu : deux appuis dans le même
+  // rendu verraient sinon tous deux `false`.
+  const enVolMaintenant = useRef(false);
 
   async function creer(event: React.FormEvent): Promise<void> {
     event.preventDefault();
-    if (enVol) return;
+    if (enVolMaintenant.current) return;
     const lecture = lireNouvelleSeance(deckId, { mode, maxParticipants, defaultTimeLimit });
     if (!lecture.ok) {
       setErreur(lecture.cle);
       return;
     }
     setErreur(null);
+    enVolMaintenant.current = true;
     setEnVol(true);
+    let creee = false;
     try {
       const res = await apiClient().apiFetch('/api/modules/quiz/sessions', {
         method: 'POST',
@@ -44,11 +49,18 @@ export function NouvelleSeanceForm({ deckId }: { deckId: string }) {
         setErreur('errorGeneric');
         return;
       }
+      creee = true;
       window.location.assign(`/modules/quiz/sessions/${corps.id}`);
     } catch {
       setErreur('errorGeneric');
     } finally {
-      setEnVol(false);
+      // ⛔ Jamais après un succès : `assign` ne décharge pas la page tout de
+      // suite, et un second appui pendant le chargement créait une seconde
+      // séance (mesuré, e2e « second appui »).
+      if (!creee) {
+        enVolMaintenant.current = false;
+        setEnVol(false);
+      }
     }
   }
 
