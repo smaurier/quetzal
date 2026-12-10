@@ -53,6 +53,7 @@ function inTenant<T>(tenantId: string, userId: string, fn: () => Promise<T>): Pr
  * doublure qui se contente de le dire.
  */
 const referencesDesCartesDeLoto: ImageReferenceProvider = {
+  moduleSlug: 'loto',
   async referencedImageIds(): Promise<readonly string[]> {
     const prisma = getTenantScopedPrisma() as unknown as LotoDeckCardPrisma;
     const cartes = await prisma.loto_Card.findMany({
@@ -291,6 +292,7 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
       }));
 
     const voisin: ImageReferenceProvider = {
+      moduleSlug: 'quiz',
       async referencedImageIds() {
         return [gardee.contentHash];
       },
@@ -346,11 +348,13 @@ describe('PrismaCardImageStore.deleteOrphans (intégration)', () => {
       }));
 
     const premierSansRien: ImageReferenceProvider = {
+      moduleSlug: 'loto',
       async referencedImageIds() {
         return [];
       },
     };
     const secondQuiReference: ImageReferenceProvider = {
+      moduleSlug: 'quiz',
       async referencedImageIds() {
         return [gardee.contentHash];
       },
@@ -372,8 +376,12 @@ function tableDuNoyau() {
   return getTenantScopedPrisma() as unknown as {
     moduleImage: {
       findMany(args?: unknown): Promise<{ id: string; contentHash: string; moduleSlug: string }[]>;
+      create(args: unknown): Promise<unknown>;
     };
-    loto_CardImage: { create(args: unknown): Promise<unknown> };
+    loto_CardImage: {
+      create(args: unknown): Promise<unknown>;
+      findMany(args?: unknown): Promise<{ id: string }[]>;
+    };
   };
 }
 
@@ -428,11 +436,71 @@ describe('PrismaCardImageStore, écriture double vers la table du noyau (intégr
 
   it('ramasse aussi dans la table du noyau', async () => {
     const { tenantId, ownerId } = await seedTenant();
-    const store = new PrismaCardImageStore([{ referencedImageIds: async () => [] }], 'loto');
+    const store = new PrismaCardImageStore([{ moduleSlug: 'loto', referencedImageIds: async () => [] }], 'loto');
     await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
 
     await inTenant(tenantId, ownerId, () => store.deleteOrphans());
 
     expect(await inTenant(tenantId, ownerId, () => tableDuNoyau().moduleImage.findMany())).toEqual([]);
+  });
+});
+
+/** Une image écrite dans les deux tables, comme l'écriture double les laisse. */
+async function uneImageDuModule(id: string, contentHash: string, moduleSlug: string): Promise<void> {
+  const donnees = { id, contentHash, mimeType: 'image/png', bytes: PNG };
+  await tableDuNoyau().loto_CardImage.create({ data: donnees });
+  await tableDuNoyau().moduleImage.create({ data: { ...donnees, moduleSlug } });
+}
+
+/**
+ * Issue #81, étape 2 : la lecture passe à la table du noyau. Et le ramassage
+ * ne touche que les images des modules PRÉSENTS (#84, décision du 10/12) :
+ * retirer un module garde ses images, une purge explicite viendra plus tard.
+ * Sans cette règle, le jour où un module disparaît, ses images n'ont plus
+ * personne pour les référencer et la première suppression d'un voisin les
+ * efface.
+ */
+describe('PrismaCardImageStore, table du noyau et ramassage par module (intégration)', () => {
+  beforeAll(async () => { await ensureTestPostgres(); });
+  beforeEach(async () => { await resetTestDatabase(); });
+
+  it('lit l image dans la table du noyau', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    await inTenant(tenantId, ownerId, () => tableDuNoyau().moduleImage.create({
+      data: { id: 'seulement-au-noyau', contentHash: 'empreinte-du-noyau', mimeType: 'image/png', bytes: PNG, moduleSlug: 'quiz' },
+    }));
+
+    const lue = await new PrismaCardImageStore([], 'loto').findByHash('empreinte-du-noyau');
+
+    expect(lue?.id).toBe('seulement-au-noyau');
+  });
+
+  it('garde, dans les deux tables, l image non referencee d un module absent', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const dans = <T>(fn: () => Promise<T>) => inTenant(tenantId, ownerId, fn);
+    await dans(() => uneImageDuModule('du-module-retire', 'empreinte-du-module-retire', 'retire'));
+    const store = new PrismaCardImageStore([{ moduleSlug: 'loto', referencedImageIds: async () => [] }], 'loto');
+
+    await dans(() => store.deleteOrphans());
+
+    expect((await dans(() => tableDuNoyau().moduleImage.findMany())).map((l) => l.id)).toEqual(['du-module-retire']);
+    expect((await dans(() => tableDuNoyau().loto_CardImage.findMany())).map((l) => l.id)).toEqual(['du-module-retire']);
+  });
+
+  it('ramasse, dans les deux tables, l image non referencee d un module present', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const dans = <T>(fn: () => Promise<T>) => inTenant(tenantId, ownerId, fn);
+    await dans(() => uneImageDuModule('du-quiz', 'empreinte-du-quiz', 'quiz'));
+    await dans(() => uneImageDuModule('du-module-retire', 'empreinte-du-module-retire', 'retire'));
+    const store = new PrismaCardImageStore([
+      { moduleSlug: 'loto', referencedImageIds: async () => [] },
+      { moduleSlug: 'quiz', referencedImageIds: async () => [] },
+    ], 'loto');
+
+    const supprimees = await dans(() => store.deleteOrphans());
+
+    expect(supprimees).toBe(1);
+    expect((await dans(() => tableDuNoyau().moduleImage.findMany())).map((l) => l.id)).toEqual(['du-module-retire']);
+    expect((await dans(() => tableDuNoyau().loto_CardImage.findMany())).map((l) => l.id)).toEqual(['du-module-retire']);
   });
 });
