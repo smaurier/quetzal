@@ -31,6 +31,7 @@ export const manifest: QuetzalModuleManifest = {
     'http:DELETE /api/modules/quiz/banks/:id/questions/:questionId': ['owner', 'creator'],
     'http:GET /api/modules/quiz/images/:hash': ['owner', 'creator', 'learner', 'guest'],
     'http:POST /api/modules/quiz/questions/:questionId/image': ['owner', 'creator'],
+    'http:POST /api/modules/quiz/images': ['owner', 'creator'],
     // Piloter la séance est un geste d'animatrice : l'écran est projeté devant
     // la classe, et un élève qui ouvrirait la question suivante jouerait seul.
     'http:GET /api/modules/quiz/sessions': ['owner', 'creator'],

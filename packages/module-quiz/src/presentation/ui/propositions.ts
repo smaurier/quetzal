@@ -15,6 +15,8 @@ export interface PropositionEditable {
   readonly rank: number;
   readonly label: string | null;
   readonly imageId: string | null;
+  /** Obligatoire dès qu'il y a une image (#89). */
+  readonly imageAlt: string | null;
   readonly isCorrect: boolean;
 }
 
@@ -27,6 +29,7 @@ export const MIN_PROPOSITIONS = 2;
 export type RaisonInenregistrable =
   | 'tropPeuDePropositions'
   | 'propositionVide'
+  | 'imageSansDescription'
   | 'justeNonDesignee'
   | 'aucuneReponseAcceptee';
 
@@ -55,6 +58,7 @@ export function ajouterProposition(
       rank: existantes.length + 1,
       label: '',
       imageId: null,
+      imageAlt: null,
       isCorrect: false,
     },
   ];
@@ -99,6 +103,7 @@ export function raisonInenregistrable(question: QuestionEditable): RaisonInenreg
 
   if (question.options.length < MIN_PROPOSITIONS) return 'tropPeuDePropositions';
   if (question.options.some((proposition) => rienAAfficher(proposition))) return 'propositionVide';
+  if (question.options.some((proposition) => imageNonDecrite(proposition))) return 'imageSansDescription';
 
   const justes = question.options.filter((proposition) => proposition.isCorrect).length;
   return justes === 1 ? null : 'justeNonDesignee';
@@ -107,4 +112,22 @@ export function raisonInenregistrable(question: QuestionEditable): RaisonInenreg
 /** Un libellé d'espaces n'affiche rien, et une image absente n'affiche rien non plus. */
 function rienAAfficher(proposition: PropositionEditable): boolean {
   return (proposition.label ?? '').trim() === '' && proposition.imageId === null;
+}
+
+function vide(texte: string | null): boolean {
+  return (texte ?? '').trim() === '';
+}
+
+function imageNonDecrite(proposition: PropositionEditable): boolean {
+  return proposition.imageId !== null && vide(proposition.imageAlt);
+}
+
+/**
+ * #89 : une proposition qui n'est qu'une image. Sa description fidèle donne la
+ * réponse à qui l'entend, donc ce choix n'est pas accessible : un
+ * avertissement, pas un refus, qui propose la saisie comme alternative.
+ */
+export function imageSeule(question: Pick<QuestionEditable, 'answerMode' | 'options'>): boolean {
+  return question.answerMode === 'choix'
+    && question.options.some((proposition) => proposition.imageId !== null && vide(proposition.label));
 }

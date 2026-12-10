@@ -98,6 +98,25 @@ describe('QuizImageController', () => {
       controleur.uploadQuestion(questionId, { mimeType: 'image/png', data: PNG_BASE64 })).rejects.toThrow(BadRequestException);
   });
 
+  /**
+   * Issue #89 : l'image d'une PROPOSITION n'a pas de question où s'attacher,
+   * et sa description vit sur la proposition. Téléversée seule, elle rend son
+   * empreinte, que l'éditeur pose ensuite sur la proposition.
+   */
+  it('televerse une image sans l attacher, et rend son empreinte', async () => {
+    const avant = JSON.stringify(await banque.findById('bank-1'));
+
+    const { imageId } = await controleur.upload({ mimeType: 'image/png', data: PNG_BASE64 });
+
+    expect(imageId).toBe(images.stockees[0]?.contentHash);
+    expect(JSON.stringify(await banque.findById('bank-1'))).toBe(avant);
+  });
+
+  it('refuse un televersement libre qui n est pas une image', async () => {
+    await expect(controleur.upload({ mimeType: 'image/svg+xml', data: PNG_BASE64 })).rejects.toBeInstanceOf(
+      BadRequestException);
+  });
+
   it('sert une image deja stockee par son empreinte', async () => {
     const stockee = await images.put({
       mimeType: 'image/png',

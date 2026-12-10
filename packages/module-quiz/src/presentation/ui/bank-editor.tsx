@@ -7,6 +7,7 @@ import { NouvelleSeanceForm } from './nouvelle-seance-form.js';
 import {
   MAX_PROPOSITIONS,
   ajouterProposition,
+  imageSeule,
   raisonInenregistrable,
   retirerProposition,
   type RaisonInenregistrable,
@@ -17,6 +18,7 @@ interface Option {
   rank: number;
   label: string | null;
   imageId: string | null;
+  imageAlt: string | null;
   isCorrect: boolean;
 }
 
@@ -28,6 +30,7 @@ interface Option {
 const MESSAGE_INENREGISTRABLE: Readonly<Record<RaisonInenregistrable, string>> = {
   tropPeuDePropositions: 'module.quiz.editor.inenregistrableTropPeuDePropositions',
   propositionVide: 'module.quiz.editor.inenregistrablePropositionVide',
+  imageSansDescription: 'module.quiz.editor.inenregistrableImageSansDescription',
   justeNonDesignee: 'module.quiz.editor.inenregistrableJusteNonDesignee',
   aucuneReponseAcceptee: 'module.quiz.editor.inenregistrableAucuneReponseAcceptee',
 };
@@ -109,8 +112,11 @@ export default function BankEditor(props: Props) {
             timeLimit: question.timeLimit,
             options: question.options.map((o) => ({
               rank: o.rank,
-              label: o.label,
+              // `''` serait refusé (`min(1)`) : une proposition en image seule
+              // part sans libellé, pas avec un libellé vide.
+              label: (o.label ?? '').trim() === '' ? null : o.label,
               imageId: o.imageId,
+              imageAlt: o.imageId === null ? null : o.imageAlt,
               isCorrect: o.isCorrect,
             })),
           }
@@ -158,6 +164,31 @@ export default function BankEditor(props: Props) {
       }),
     });
     await recharger();
+  }
+
+  /**
+   * #89 : l'image d'une proposition n'a pas de question où s'attacher. Elle
+   * part seule, et son empreinte est posée sur la proposition ; sa description
+   * s'écrit à côté, et « Enregistrer » refuse tant qu'elle manque.
+   */
+  async function envoyerImageDeProposition(question: Question, optionId: string, fichier: File): Promise<void> {
+    const octets = new Uint8Array(await fichier.arrayBuffer());
+    let binaire = '';
+    for (const octet of octets) binaire += String.fromCharCode(octet);
+    const res = await apiClient().apiFetch('/api/modules/quiz/images', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mimeType: fichier.type, data: btoa(binaire) }),
+    });
+    if (!res.ok) return;
+    const { imageId } = (await res.json()) as { imageId: string };
+    modifierProposition(question, optionId, { imageId });
+  }
+
+  function modifierProposition(question: Question, optionId: string, patch: Partial<Option>): void {
+    modifier(question.id, {
+      options: question.options.map((o) => (o.id === optionId ? { ...o, ...patch } : o)),
+    });
   }
 
   if (bankId === undefined) return null;
@@ -236,7 +267,7 @@ export default function BankEditor(props: Props) {
               <>
                 <ul className="flex flex-col gap-2">
                   {question.options.map((option) => (
-                    <li key={option.id} className="flex items-center gap-2">
+                    <li key={option.id} className="flex flex-wrap items-center gap-2">
                       <Label htmlFor={`quiz-option-${option.id}`}>
                         {t('module.quiz.editor.optionLabel', {
                           rank: option.rank,
@@ -254,6 +285,41 @@ export default function BankEditor(props: Props) {
                           })
                         }
                       />
+                      <Label htmlFor={`quiz-option-image-${option.id}`}>
+                        {t('module.quiz.editor.optionImage', { rank: option.rank, question: question.rank })}
+                      </Label>
+                      <input
+                        id={`quiz-option-image-${option.id}`}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        data-testid={`option-image-${String(option.rank)}`}
+                        onChange={(event) => {
+                          const fichier = event.target.files?.[0];
+                          if (fichier !== undefined) void envoyerImageDeProposition(question, option.id, fichier);
+                        }}
+                      />
+                      {option.imageId !== null && (
+                        <>
+                          {/* Aperçu décoratif : la description est juste à côté, dans son champ. */}
+                          <img src={`/api/modules/quiz/images/${option.imageId}`} alt="" className="h-12 w-auto rounded" />
+                          <Label htmlFor={`quiz-option-alt-${option.id}`}>
+                            {t('module.quiz.editor.optionImageAlt', { rank: option.rank })}
+                          </Label>
+                          <Input
+                            id={`quiz-option-alt-${option.id}`}
+                            value={option.imageAlt ?? ''}
+                            maxLength={200}
+                            required
+                            onChange={(event) => modifierProposition(question, option.id, { imageAlt: event.target.value })}
+                          />
+                          <Button
+                            variant="ghost"
+                            onClick={() => modifierProposition(question, option.id, { imageId: null, imageAlt: null })}
+                          >
+                            {t('module.quiz.editor.removeOptionImage', { rank: option.rank })}
+                          </Button>
+                        </>
+                      )}
                       <input
                         type="radio"
                         name={`quiz-correct-${question.id}`}
@@ -295,6 +361,12 @@ export default function BankEditor(props: Props) {
                     </li>
                   ))}
                 </ul>
+                {/* #89, décision du 10/12 : un avertissement, pas un refus. */}
+                {imageSeule(question) && (
+                  <p role="status" data-testid="image-seule-warning">
+                    {t('module.quiz.editor.imageSeuleWarning')}
+                  </p>
+                )}
                 <Button
                   variant="secondary"
                   disabled={question.options.length >= MAX_PROPOSITIONS}
