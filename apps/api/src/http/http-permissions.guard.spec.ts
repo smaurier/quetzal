@@ -37,15 +37,28 @@ const manifest = {
   },
 } as unknown as QuetzalModuleManifest;
 
-const guard = new HttpPermissionsGuard(buildHttpRegistry([manifest]));
+/** Le role tel que la base le donne : le JWT de Better-Auth n'en porte aucun. */
+const rolesEnBase: Readonly<Record<string, string>> = {
+  'u-owner': 'owner',
+  'u-learner': 'learner',
+  'u-inconnu': 'superadmin',
+};
+
+const guard = new HttpPermissionsGuard(buildHttpRegistry([manifest]), async (userId) => rolesEnBase[userId]);
 
 function context(opts: {
   type?: string;
   controller: abstract new (...args: never[]) => unknown;
   handler: unknown;
-  role?: string | null;
+  /** Absent : aucune requete authentifiee. */
+  userId?: string;
+  /** Ce que le jeton pretendrait, s'il portait un role. */
+  roleDuJeton?: string;
 }): ExecutionContext {
-  const requete = opts.role === undefined ? {} : { authContext: { userId: 'u', tenantId: 't', role: opts.role } };
+  const requete =
+    opts.userId === undefined
+      ? {}
+      : { authContext: { userId: opts.userId, tenantId: 't', role: opts.roleDuJeton ?? null, locale: 'fr' } };
   return {
     getType: () => opts.type ?? 'http',
     getClass: () => opts.controller,
@@ -60,51 +73,76 @@ function context(opts: {
  * route d'un module. Ce garde est le pendant de WsPermissionsGuard.
  */
 describe('HttpPermissionsGuard', () => {
-  it('laisse passer un contexte qui n est pas HTTP', () => {
-    expect(guard.canActivate(context({ type: 'ws', controller: SessionsDuModule, handler: SessionsDuModule.prototype.open }))).toBe(true);
+  it('laisse passer un contexte qui n est pas HTTP', async () => {
+    await expect(
+      guard.canActivate(context({ type: 'ws', controller: SessionsDuModule, handler: SessionsDuModule.prototype.open }))).resolves.toBe(true);
   });
 
-  it('laisse passer un role declare pour la route', () => {
-    expect(guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open, role: 'owner' }))).toBe(true);
+  /**
+   * ⛔ Mesure sur la recette locale : le JWT de Better-Auth ne porte AUCUN role
+   * (claims : userId, tenantId, locale, name). La premiere version de ce garde
+   * le lisait la, voyait tout le monde en invite, et refusait la proprietaire.
+   */
+  it('lit le role en base, et laisse passer un role declare pour la route', async () => {
+    await expect(
+      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open, userId: 'u-owner' }))).resolves.toBe(true);
+  });
+
+  /** La base fait foi : un role change prend effet sans attendre l'expiration du jeton. */
+  it('ne croit jamais un role porte par le jeton', async () => {
+    await expect(
+      guard.canActivate(context({
+        controller: SessionsDuModule,
+        handler: SessionsDuModule.prototype.open,
+        userId: 'u-learner',
+        roleDuJeton: 'owner',
+      }))).rejects.toThrow(ForbiddenException);
   });
 
   /** Le cas de l'issue : un eleve qui piloterait la seance projetee. */
-  it('refuse, en 403, un role que la route ne declare pas', () => {
-    expect(() =>
-      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open, role: 'learner' }))).toThrow(
+  it('refuse, en 403, un role que la route ne declare pas', async () => {
+    await expect(
+      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open, userId: 'u-learner' }))).rejects.toThrow(
       ForbiddenException);
   });
 
-  it('refuse, en 403, une route de module que le manifeste ne declare pas', () => {
-    expect(() =>
-      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.nonDeclaree, role: 'owner' }))).toThrow(
+  it('refuse, en 403, une route de module que le manifeste ne declare pas', async () => {
+    await expect(
+      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.nonDeclaree, userId: 'u-owner' }))).rejects.toThrow(
       ForbiddenException);
   });
 
   /** Sans jeton, pas d'identite : 401, pour que le client sache qu'il doit se connecter. */
-  it('refuse, en 401, une requete sans jeton sur une route reservee', () => {
-    expect(() => guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open }))).toThrow(
+  it('refuse, en 401, une requete sans jeton sur une route reservee', async () => {
+    await expect(
+      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open }))).rejects.toThrow(
       UnauthorizedException);
   });
 
   /** Un `<img>` sur le telephone d'un eleve ne porte aucun jeton. */
-  it('laisse passer une requete sans jeton sur une route ouverte aux invites', () => {
-    expect(guard.canActivate(context({ controller: ImagesDuModule, handler: ImagesDuModule.prototype.image }))).toBe(true);
+  it('laisse passer une requete sans jeton sur une route ouverte aux invites', async () => {
+    await expect(guard.canActivate(context({ controller: ImagesDuModule, handler: ImagesDuModule.prototype.image }))).resolves.toBe(true);
   });
 
   /**
-   * Un role inconnu de la plateforme ne vaut rien de plus qu'un invite. Mais
-   * l'utilisateur est identifie : 403, se reconnecter n'y changerait rien.
+   * Un role inconnu de la plateforme, ou un membre absent du locataire, ne vaut
+   * rien de plus qu'un invite. Mais l'utilisateur est identifie : 403, se
+   * reconnecter n'y changerait rien.
    */
-  it('traite un role inconnu comme un invite, et refuse en 403', () => {
-    expect(() =>
-      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open, role: 'superadmin' }))).toThrow(
+  it('traite un role inconnu ou absent comme un invite, et refuse en 403', async () => {
+    await expect(
+      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open, userId: 'u-inconnu' }))).rejects.toThrow(
       ForbiddenException);
-    expect(guard.canActivate(context({ controller: ImagesDuModule, handler: ImagesDuModule.prototype.image, role: 'superadmin' }))).toBe(true);
+    await expect(
+      guard.canActivate(context({ controller: SessionsDuModule, handler: SessionsDuModule.prototype.open, userId: 'u-sans-membre' }))).rejects.toThrow(
+      ForbiddenException);
+    await expect(
+      guard.canActivate(context({ controller: ImagesDuModule, handler: ImagesDuModule.prototype.image, userId: 'u-inconnu' }))).resolves.toBe(true);
   });
 
   /** Sante, jeton invite : la plomberie de la plateforme n'a pas de matrice de module. */
-  it('laisse passer une route qui n appartient a aucun module', () => {
-    expect(guard.canActivate(context({ controller: RouteDePlateforme, handler: RouteDePlateforme.prototype.health }))).toBe(true);
+  it('laisse passer une route qui n appartient a aucun module', async () => {
+    await expect(
+      guard.canActivate(context({ controller: RouteDePlateforme, handler: RouteDePlateforme.prototype.health }))).resolves.toBe(true);
   });
 });
