@@ -244,6 +244,28 @@ describe('SessionReportUseCase', () => {
     });
   });
 
+  /**
+   * Une reponse prouve la presence, quoi que dise l'heure d'arrivee (reponse
+   * de grace, horloges qui divergent) : sans ce garde, la reponse compterait
+   * juste ET l'absence deviendrait negative.
+   */
+  it('compte toujours une question a laquelle l eleve a repondu', async () => {
+    const sessions = new FakeSessionRepository();
+    const q1 = frozenQuestionOf(1, { openedAt: new Date(T0), closedAt: new Date(T0 + 20_000) });
+    sessions.add(sessionOf({
+      status: 'terminee',
+      questions: [q1],
+      participants: [
+        { id: 'p-1', participantIndex: 1, name: null, score: 1000, joinedAt: new Date(T0 + 21_000), memberNames: ['Ana'] },
+      ],
+    }));
+    sessions.poserReponse(reponse(q1.id, 'p-1', 'g-1', true, 20_300, 1000));
+
+    const rapport = await new SessionReportUseCase(sessions).execute({ sessionId: 'session-1' });
+
+    expect(rapport.classement[0]).toMatchObject({ correctCount: 1, missingCount: 0, questionCount: 1 });
+  });
+
   /** Par question aussi : Q1 n a qu un absent possible, Ana ; Q2 en a un, Ana encore. */
   it('ne compte, par question, que les absents qui etaient la', async () => {
     const rapport = await arriveeEnCours().execute({ sessionId: 'session-1' });
