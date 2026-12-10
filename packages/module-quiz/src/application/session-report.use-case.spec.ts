@@ -212,6 +212,45 @@ describe('SessionReportUseCase', () => {
     ]);
   });
 
+  /**
+   * Issue #124, decision de Sylvain du 10/12 : Bea entre apres la fermeture
+   * de Q1. Q1 ne la concerne pas : ni juste, ni fausse, ni sans reponse. Ana,
+   * la depuis le debut, n a rien repondu : deux absences.
+   */
+  function arriveeEnCours() {
+    const sessions = new FakeSessionRepository();
+    const q1 = frozenQuestionOf(1, { openedAt: new Date(T0), closedAt: new Date(T0 + 20_000) });
+    const q2 = frozenQuestionOf(2, { openedAt: new Date(T0 + 30_000), closedAt: new Date(T0 + 50_000) });
+    sessions.add(sessionOf({
+      status: 'terminee',
+      questions: [q1, q2],
+      participants: [
+        { id: 'p-1', participantIndex: 1, name: null, score: 0, joinedAt: new Date(T0 - 60_000), memberNames: ['Ana'] },
+        { id: 'p-2', participantIndex: 2, name: null, score: 1000, joinedAt: new Date(T0 + 25_000), memberNames: ['Bea'] },
+      ],
+    }));
+    sessions.poserReponse(reponse(q2.id, 'p-2', 'g-2', true, 1000, 1000));
+    return new SessionReportUseCase(sessions);
+  }
+
+  it('n impute aucune absence a un eleve pour une question d avant son arrivee', async () => {
+    const rapport = await arriveeEnCours().execute({ sessionId: 'session-1' });
+
+    expect(rapport.classement.find((l) => l.participantId === 'p-2')).toMatchObject({
+      correctCount: 1, wrongCount: 0, missingCount: 0, questionCount: 1,
+    });
+    expect(rapport.classement.find((l) => l.participantId === 'p-1')).toMatchObject({
+      correctCount: 0, wrongCount: 0, missingCount: 2, questionCount: 2,
+    });
+  });
+
+  /** Par question aussi : Q1 n a qu un absent possible, Ana ; Q2 en a un, Ana encore. */
+  it('ne compte, par question, que les absents qui etaient la', async () => {
+    const rapport = await arriveeEnCours().execute({ sessionId: 'session-1' });
+
+    expect(rapport.questions.map((q) => q.missingCount)).toEqual([1, 1]);
+  });
+
   it('rend un rapport lisible sur une seance ou personne n a repondu', async () => {
     const sessions = new FakeSessionRepository();
     sessions.add(sessionOf({
