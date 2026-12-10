@@ -1,17 +1,43 @@
 import type { Metadata, Viewport } from 'next';
-import { Archivo, JetBrains_Mono, Source_Sans_3 } from 'next/font/google';
+import localFont from 'next/font/local';
 import { cookies } from 'next/headers';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import { THEME_COOKIE, colorScheme, readThemePreference, themeClassName } from '@/lib/theme';
 import './globals.css';
 
-// next/font télécharge et auto-héberge ces fichiers au build. C'est ce qui les
-// rend compatibles avec la CSP du middleware, qui impose `font-src 'self'` :
-// un lien vers fonts.googleapis.com serait bloqué, sans erreur visible.
-const display = Archivo({ subsets: ['latin'], weight: ['500', '600'], variable: '--font-display', display: 'swap' });
-const body = Source_Sans_3({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
-const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-mono', display: 'swap' });
+// Polices servies depuis l'application, comme avant, ce qui tient la CSP du
+// middleware (`font-src 'self'`) : un lien vers fonts.googleapis.com serait
+// bloqué, sans erreur visible.
+//
+// ⛔ `next/font/local` et non `next/font/google` (#134) : la version Google
+// TÉLÉCHARGE les fichiers au build, et quand Google Fonts répond mal le build
+// échoue sur « Cannot read properties of null (reading '1') », sans rien
+// nommer (3 fois le 10/12, dont 2 en CI). Les fichiers viennent désormais des
+// paquets Fontsource (OFL), figés par le lockfile. Chemins en toutes lettres :
+// `next/font` refuse tout ce qui n'est pas un littéral.
+const display = localFont({
+  src: [
+    { path: '../../node_modules/@fontsource/archivo/files/archivo-latin-500-normal.woff2', weight: '500', style: 'normal' },
+    { path: '../../node_modules/@fontsource/archivo/files/archivo-latin-600-normal.woff2', weight: '600', style: 'normal' },
+  ],
+  variable: '--font-display',
+  display: 'swap',
+});
+const body = localFont({
+  src: '../../node_modules/@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2',
+  weight: '200 900',
+  variable: '--font-body',
+  display: 'swap',
+});
+const mono = localFont({
+  src: [
+    { path: '../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2', weight: '400', style: 'normal' },
+    { path: '../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2', weight: '500', style: 'normal' },
+  ],
+  variable: '--font-mono',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Quetzal',
