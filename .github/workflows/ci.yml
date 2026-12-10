@@ -126,6 +126,9 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @quetzal/auth seed
       - run: pnpm --filter @quetzal/module-loto seed
+      # Sans lui, `POST /api/guest-token` refuse tout eleve du quiz : le module
+      # n a pas de ligne `TenantModule` active.
+      - run: pnpm --filter @quetzal/module-quiz seed
       - run: pnpm --filter quetzal-api start &
       - run: pnpm --filter quetzal-host start &
       - run: pnpm exec playwright install --with-deps chromium
