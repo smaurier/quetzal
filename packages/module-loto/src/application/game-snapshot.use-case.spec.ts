@@ -6,13 +6,13 @@ import type { GameSettings } from '../domain/ports/game.repository.js';
 
 const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true };
 
-async function build() {
+async function build(settings: GameSettings = SETTINGS) {
   const games = new FakeGameRepository();
   const game = await games.create({
     deckId: 'deck-1',
     createdBy: 'u-1',
     joinCode: 'AAA222',
-    settings: { ...SETTINGS },
+    settings: { ...settings },
   });
   await games.freezeCards(
     game.id,
@@ -94,6 +94,23 @@ describe('GameSnapshotUseCase', () => {
     expect(snapshot.tabla?.cards[0]?.label).toBe('Carta 1');
     expect(snapshot.tabla?.markedCardIds).toEqual([cardIds[0], cardIds[3]]);
     expect(snapshot.tabla?.blockedUntilDraw).toBe(15);
+  });
+
+  /**
+   * Issue #107 : masque a l'ecran, le nom partirait quand meme vers le
+   * telephone, lisible dans l'onglet reseau. Il n'en sort pas, et l'image
+   * reste : c'est elle que l'eleve cherche.
+   */
+  it('retire le nom des cartes de la tabla quand les noms sont masques', async () => {
+    const { games, game, useCase } = await build({ ...SETTINGS, showCardNames: false });
+    const frozen = await games.frozenCards(game.id);
+    const team = await games.createTeam(game.id, { teamIndex: 0, cardIds: frozen.slice(0, 16).map((c) => c.id) });
+
+    const snapshot = await useCase.execute({ gameId: game.id, teamId: team.id });
+
+    expect(snapshot.game.showCardNames).toBe(false);
+    expect(snapshot.tabla?.cards.map((c) => c.label)).toEqual(Array(16).fill(''));
+    expect(snapshot.tabla?.cards[0]?.id).toBe(frozen[0]?.id);
   });
 
   it('rend la tabla dans l ordre de la tabla, pas dans celui du jeu', async () => {
