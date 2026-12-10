@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaCardImageStore } from '@quetzal/core';
+import { IMAGE_MODULE_SLUG, PrismaCardImageStore } from '@quetzal/core';
 import { AppModule, PORTEURS_D_IMAGES } from './app.module';
 
 /**
@@ -84,7 +84,13 @@ describe('PORTEURS_D_IMAGES', () => {
    * lieu d un module `@Global()`, il rougit.
    */
   it('le tableau atteint un depot fourni par un module qui n importe rien', async () => {
-    @Module({ providers: [{ provide: 'DEPOT', useClass: PrismaCardImageStore }] })
+    // Le module, comme LotoModule et QuizModule le fournissent (#81/#84).
+    @Module({
+      providers: [
+        { provide: 'DEPOT', useClass: PrismaCardImageStore },
+        { provide: IMAGE_MODULE_SLUG, useValue: 'frere' },
+      ],
+    })
     class ModuleFrere {}
 
     const contexte = await Test.createTestingModule({
