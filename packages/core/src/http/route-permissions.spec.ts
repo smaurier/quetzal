@@ -30,6 +30,11 @@ describe('canCallHttpRoute', () => {
     expect(canCallHttpRoute(matrice, ['http:POST /api/modules/quiz/sessions/:id/finish'], 'owner')).toBe(false);
   });
 
+  /** Fail closed jusqu'au bout : un gestionnaire dont on ne lit aucune cle n'ouvre rien. */
+  it('refuse quand aucune cle de route n est connue', () => {
+    expect(canCallHttpRoute(matrice, [], 'owner')).toBe(false);
+  });
+
   /**
    * Un `<img src>` sur le telephone d'un eleve ne porte aucun jeton. Une
    * requete anonyme vaut donc un invite : elle passe la ou `guest` est declare,
