@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { newId } from '@quetzal/db';
+import { newId, rootPrisma } from '@quetzal/db';
 import { getTenantScopedPrisma } from '../tenant/scoped-prisma.js';
 import type { CardImageStore, ImageReferenceProvider, StoredImage } from './image-store.js';
 
@@ -52,8 +52,17 @@ export class PrismaCardImageStore implements CardImageStore {
     });
   }
 
+  /**
+   * ⛔ Hors locataire, exprès (#127). Une balise `<img>` n'envoie jamais de
+   * jeton : la lecture cloisonnée levait `TenantContextMissingError`, et aucune
+   * image ne s'affichait dans un navigateur. L'empreinte SHA-256 suffit à
+   * protéger : la connaître suppose d'avoir déjà le contenu, ou de l'avoir lue
+   * dans les données du locataire. L'écriture et le ramassage, eux, restent
+   * cloisonnés.
+   */
   async findByHash(contentHash: string): Promise<StoredImage | null> {
-    return this.prisma.loto_CardImage.findFirst({ where: { contentHash } });
+    const racine = rootPrisma as unknown as LotoPrisma;
+    return racine.loto_CardImage.findFirst({ where: { contentHash } });
   }
 
   /**

@@ -83,6 +83,27 @@ describe('PrismaCardImageStore (intégration)', () => {
     expect(Array.from(found?.bytes ?? [])).toEqual(Array.from(PNG));
   });
 
+  /**
+   * Issue #127. Une balise `<img>` n'envoie jamais de jeton, donc la route de
+   * lecture n'a pas de locataire : la lecture cloisonnée levait
+   * `TenantContextMissingError`, rendu en 401, et AUCUNE image de module ne
+   * s'affichait dans un navigateur. L'empreinte suffit : la connaître suppose
+   * d'avoir déjà le contenu.
+   */
+  it('relit une image par son empreinte hors de tout locataire', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const store = new PrismaCardImageStore();
+    const stored = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+
+    const found = await store.findByHash(stored.contentHash);
+    expect(found?.mimeType).toBe('image/webp');
+    expect(Array.from(found?.bytes ?? [])).toEqual(Array.from(PNG));
+  });
+
+  it('ne rend rien pour une empreinte inconnue, hors de tout locataire', async () => {
+    expect(await new PrismaCardImageStore().findByHash('0'.repeat(64))).toBeNull();
+  });
+
   it('déduplique : le même contenu deux fois ne crée qu une ligne', async () => {
     const { tenantId, ownerId } = await seedTenant();
     const store = new PrismaCardImageStore();
@@ -93,14 +114,36 @@ describe('PrismaCardImageStore (intégration)', () => {
     expect(second.id).toBe(first.id);
   });
 
-  it('cloisonne les images entre locataires', async () => {
+  /**
+   * ⛔ Décision du 10/12 (Sylvain, #127) : la LECTURE par empreinte n'est plus
+   * cloisonnée. Ce test affirmait l'inverse ; il est remplacé, pas supprimé en
+   * silence. Une adresse avec le locataire dedans circulerait tout autant, et
+   * connaître l'empreinte suppose d'avoir déjà le contenu.
+   */
+  it('relit l image d un autre locataire par son empreinte', async () => {
     const { tenantId, ownerId } = await seedTenant();
     const store = new PrismaCardImageStore();
     const stored = await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
 
     const other = await seedTenant();
-    const leaked = await inTenant(other.tenantId, other.ownerId, () => store.findByHash(stored.contentHash));
-    expect(leaked).toBeNull();
+    const lue = await inTenant(other.tenantId, other.ownerId, () => store.findByHash(stored.contentHash));
+    expect(lue?.contentHash).toBe(stored.contentHash);
+  });
+
+  /**
+   * Le cloisonnement qui compte, lui, reste : chaque locataire possède SA
+   * ligne. Partagée, le ramassage de l'un détruirait l'image de l'autre.
+   */
+  it('donne a chaque locataire sa propre ligne pour un meme contenu', async () => {
+    const a = await seedTenant();
+    const b = await seedTenant();
+    const store = new PrismaCardImageStore();
+
+    const chezA = await inTenant(a.tenantId, a.ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+    const chezB = await inTenant(b.tenantId, b.ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
+
+    expect(chezB.contentHash).toBe(chezA.contentHash);
+    expect(chezB.id).not.toBe(chezA.id);
   });
 });
 
