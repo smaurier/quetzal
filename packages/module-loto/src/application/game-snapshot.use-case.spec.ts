@@ -4,7 +4,7 @@ import { GameSnapshotUseCase } from './game-snapshot.use-case.js';
 import { FakeGameRepository } from './testing/fake-repositories.js';
 import type { GameSettings } from '../domain/ports/game.repository.js';
 
-const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null };
+const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true };
 
 async function build() {
   const games = new FakeGameRepository();
@@ -143,7 +143,7 @@ describe('GameSnapshotUseCase', () => {
       deckId: 'deck-1',
       createdBy: 'u-1',
       joinCode: 'FIG003',
-      settings: { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null },
+      settings: { patterns: ['linea', 'llena'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true },
     });
     await games.freezeCards(game.id, [{ rank: 1, label: 'Carta 1', imageId: null }]);
     await games.advancePattern(game.id, 0);

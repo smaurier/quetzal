@@ -3,7 +3,7 @@ import { ListGamesUseCase } from './list-games.use-case.js';
 import { FakeDeckRepository, FakeGameRepository, deckOf } from './testing/fake-repositories.js';
 import type { GameSettings } from '../domain/ports/game.repository.js';
 
-const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null };
+const SETTINGS: GameSettings = { patterns: ['linea'], falseClaimPenaltyDraws: 3, maxTeams: 6, guestLocale: null, showCardNames: true };
 
 describe('ListGamesUseCase', () => {
   it('joint le nom du jeu de cartes à chaque partie', async () => {

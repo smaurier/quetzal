@@ -44,6 +44,10 @@ model Loto_Game {
   falseClaimPenaltyDraws Int      @default(0)
   maxTeams               Int      @default(6)
   guestLocale            String?  @db.VarChar(5)
+  /// Issue #107 : `false` masque le nom des cartes sur les tablas. Défaut
+  /// `true` : les parties d'avant, et l'ancienne instance qui ne l'écrit pas
+  /// pendant un déploiement, gardent les noms.
+  showCardNames          Boolean  @default(true)
   joinCode               String   @db.VarChar(8)
   createdBy              String
   createdAt              DateTime @default(now())

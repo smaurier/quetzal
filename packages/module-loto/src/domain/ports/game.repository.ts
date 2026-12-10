@@ -18,6 +18,12 @@ export interface GameSettings {
    * animatrice changeant sa langue ferait basculer toute la classe.
    */
   guestLocale: string | null;
+  /**
+   * Issue #107 : `false` masque le nom des cartes sur les tablas des élèves
+   * (l'élève cherche l'image du mot annoncé). Le ruban et l'écran de
+   * l'animatrice le gardent : c'est elle qui pose la question.
+   */
+  showCardNames: boolean;
 }
 
 export interface GameState {

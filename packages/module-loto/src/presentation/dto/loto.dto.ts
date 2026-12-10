@@ -34,6 +34,8 @@ export const createGameSchema = z.object({
   // Validee ici AUSSI, et pas seulement dans le middleware : celui-ci
   // protege l affichage, pas ce qu on ecrit en base.
   guestLocale: z.enum(LOCALES).nullish(),
+  /** #107 : absent, les noms s'affichent, comme pour toutes les parties d'avant. */
+  showCardNames: z.boolean().optional(),
   // De une à quatre, sans doublon : `isValidPatternList` porte la règle, le
   // schéma ne fait que l appeler pour ne pas la dire deux fois.
   patterns: z

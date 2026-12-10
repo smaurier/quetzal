@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { EventBus } from '@quetzal/core';
 import {
+  CardWithoutImageError,
   DeckNotFoundError,
   DeckTooSmallError,
   InvalidTeamLimitError,
@@ -35,6 +36,10 @@ export class CreateGameUseCase {
     const deck = await this.decks.findById(input.deckId);
     if (deck === null) throw new DeckNotFoundError(input.deckId);
     if (deck.cards.length < MIN_DECK_SIZE) throw new DeckTooSmallError(deck.cards.length);
+    if (!input.settings.showCardNames) {
+      const sansImage = deck.cards.filter((card) => card.imageId === null).length;
+      if (sansImage > 0) throw new CardWithoutImageError(sansImage);
+    }
 
     const joinCode = await this.freeJoinCode();
     return this.games.create({

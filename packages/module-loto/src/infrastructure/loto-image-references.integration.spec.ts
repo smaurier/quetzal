@@ -123,7 +123,7 @@ describe('LotoImageReferences (intégration)', () => {
     const partie = await inTenant(tenantId, ownerId, () =>
       games.create({
         deckId: jeu.id, createdBy: ownerId, joinCode: 'GELEE001',
-        settings: { patterns: ['llena'], maxTeams: 2, falseClaimPenaltyDraws: 0, guestLocale: null },
+        settings: { patterns: ['llena'], maxTeams: 2, falseClaimPenaltyDraws: 0, guestLocale: null, showCardNames: true },
       }));
     await inTenant(tenantId, ownerId, () =>
       games.freezeCards(partie.id, [{ rank: 1, label: 'El gallo', imageId: 'image-de-la-partie' }]));
@@ -160,7 +160,7 @@ describe('LotoImageReferences (intégration)', () => {
     const partie = await inTenant(tenantId, ownerId, () =>
       games.create({
         deckId: jeu.id, createdBy: ownerId, joinCode: 'GELEE002',
-        settings: { patterns: ['llena'], maxTeams: 2, falseClaimPenaltyDraws: 0, guestLocale: null },
+        settings: { patterns: ['llena'], maxTeams: 2, falseClaimPenaltyDraws: 0, guestLocale: null, showCardNames: true },
       }));
     await inTenant(tenantId, ownerId, () =>
       games.freezeCards(partie.id, [{ rank: 1, label: 'El gallo', imageId: 'image-partagee' }]));
