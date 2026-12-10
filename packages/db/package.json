@@ -16,6 +16,7 @@
     "test": "vitest run",
     "schema:merge": "tsx scripts/merge-schemas.ts",
     "generate:tenant-registry": "tsx scripts/generate-tenant-registry.ts",
+    "mesurer:images": "tsx scripts/mesurer-les-images.ts",
     "prebuild": "pnpm schema:merge && pnpm generate:tenant-registry && pnpm prisma:generate",
     "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
     "prisma:migrate:dev": "pnpm schema:merge && prisma migrate dev --schema=prisma/schema.prisma",
