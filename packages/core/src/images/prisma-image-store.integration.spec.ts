@@ -378,7 +378,6 @@ function tableDuNoyau() {
       findMany(args?: unknown): Promise<{ id: string; contentHash: string; moduleSlug: string }[]>;
       create(args: unknown): Promise<unknown>;
     };
-    loto_CardImage: { findMany(args?: unknown): Promise<{ id: string }[]> };
   };
 }
 
@@ -409,20 +408,6 @@ describe('PrismaCardImageStore, écriture double vers la table du noyau (intégr
     await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
 
     expect(await inTenant(tenantId, ownerId, () => tableDuNoyau().moduleImage.findMany())).toHaveLength(1);
-  });
-
-  /**
-   * #81, étape 3 : l'ancienne table n'est plus écrite. L'instance de l'étape 2,
-   * qui sert pendant ce déploiement, écrit encore les deux : rien ne manque au
-   * noyau, et l'étape 4 supprimera l'ancienne.
-   */
-  it('n écrit plus dans l ancienne table', async () => {
-    const { tenantId, ownerId } = await seedTenant();
-    const store = new PrismaCardImageStore([], 'loto');
-
-    await inTenant(tenantId, ownerId, () => store.put({ mimeType: 'image/webp', bytes: PNG }));
-
-    expect(await inTenant(tenantId, ownerId, () => tableDuNoyau().loto_CardImage.findMany())).toEqual([]);
   });
 
   it('ramasse dans la table du noyau', async () => {

@@ -220,7 +220,7 @@ describe('ManageDecksUseCase', () => {
  * Issue #27 : supprimer un jeu laissait ses images en base, sans aucun chemin
  * de suppression.
  *
- * ⚠️ Et il n y a PAS « les images du jeu » : `Loto_CardImage` est dedupliquee
+ * ⚠️ Et il n y a PAS « les images du jeu » : `ModuleImage` est dedupliquee
  * par empreinte (`@@unique([contentHash, tenantId])`), donc une meme image sert
  * plusieurs cartes, dans plusieurs jeux. Supprimer « celles du jeu » detruirait
  * l image d un voisin. D ou un ramassage de ce qui n est plus reference, et non
