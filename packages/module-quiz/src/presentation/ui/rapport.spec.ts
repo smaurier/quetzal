@@ -11,7 +11,7 @@ function corps(partiel: Record<string, unknown> = {}): Record<string, unknown> {
     sessionId: 's1',
     mode: 'defi',
     questionCount: 3,
-    participantCount: 4,
+    participantCount: 5,
     questions: [
       {
         sessionQuestionId: 'q1',
@@ -32,20 +32,21 @@ function corps(partiel: Record<string, unknown> = {}): Record<string, unknown> {
 describe('lireRapport', () => {
   it('lit les questions jouees et le classement', () => {
     const rapport = lireRapport(corps());
-    expect(rapport?.participantCount).toBe(4);
+    expect(rapport?.participantCount).toBe(5);
     expect(rapport?.classement).toEqual([
       { participantId: 'p1', label: 'Ana', score: 1200, correctCount: 1, wrongCount: 0, missingCount: 0 },
     ]);
   });
 
   /**
-   * ⛔ Une absence n'est pas une erreur : quatre participants, trois reponses,
-   * c'est UN eleve sans reponse. Sans cette colonne, Elda lirait « 2 justes
-   * sur 3 » et ne saurait pas qu'un quatrieme n'a rien pu envoyer.
+   * ⛔ Une absence n'est pas une erreur : cinq participants, trois reponses
+   * dont deux justes, c'est UNE fausse et DEUX absences. Les nombres different
+   * expres : egaux, une absence calculee comme « reponses moins justes »
+   * passerait.
    */
   it('compte les participants sans reponse a chaque question', () => {
     expect(lireRapport(corps())?.questions).toEqual([
-      { sessionQuestionId: 'q1', rank: 1, prompt: 'Capitale du Mexique ?', answerCount: 3, correctCount: 2, missingCount: 1 },
+      { sessionQuestionId: 'q1', rank: 1, prompt: 'Capitale du Mexique ?', answerCount: 3, correctCount: 2, missingCount: 2 },
     ]);
   });
 
