@@ -505,6 +505,26 @@ describe('PrismaSessionRepository (intégration)', () => {
       expect(relue?.participants.map((p) => [p.id, p.memberNames])).toEqual([[participant.id, ['Ana']]]);
     });
 
+    /** Issue #83 : au-dela du plafond, l'arrivant rejoint un participant existant. */
+    it('ajoute un membre a un participant existant, que l invite retrouve ensuite', async () => {
+      const { repo, dans, session, participant } = await uneQuestionEtUnParticipant('ATOM0006');
+
+      const equipe = await dans(() =>
+        repo.ajouterMembre({ participantId: participant.id, guestId: 'g-2', displayName: 'Bea' }));
+
+      expect(equipe.id).toBe(participant.id);
+      expect(equipe.memberNames).toEqual(['Ana', 'Bea']);
+      const retrouve = await dans(() => repo.findParticipantByGuest({ sessionId: session.id, guestId: 'g-2' }));
+      expect(retrouve?.id).toBe(participant.id);
+    });
+
+    it('un meme invite n entre pas deux fois dans le meme participant', async () => {
+      const { repo, dans, participant } = await uneQuestionEtUnParticipant('ATOM0007');
+      await expect(dans(() =>
+        repo.ajouterMembre({ participantId: participant.id, guestId: 'g-1', displayName: 'Ana' }))).rejects.toThrow(
+        /Unique constraint/);
+    });
+
     it('un membre refuse par la base ne laisse aucun participant', async () => {
       const { repo, dans, session } = await uneQuestionEtUnParticipant('ATOM0005');
       await expect(dans(() => repo.ajouterParticipant({

@@ -139,16 +139,36 @@ describe('JoinSessionUseCase', () => {
    * plafond d'invites du manifeste applique a /api/guest-token (issue #75). Les
    * deux existent et ne mesurent pas la meme chose : en mode equipes, dix
    * invites peuvent tenir dans trois participants.
+   *
+   * Issue #83, spec D4 : au-dela du plafond, l'arrivant n'est plus REFUSE, il
+   * rejoint le participant le moins rempli. Le mode equipes etait un plafond
+   * deguise.
    */
-  it('refuse un participant de trop quand la seance est pleine', async () => {
+  it('fait rejoindre le participant le moins rempli quand la seance est pleine', async () => {
     const { useCase, sessions } = build();
     sessions.add(sessionOf({ status: 'ouverte', maxParticipants: 2, participants: [] }));
 
-    await useCase.execute({ sessionId: 'session-1', guestId: 'g-1', displayName: 'Ana' });
+    const ana = await useCase.execute({ sessionId: 'session-1', guestId: 'g-1', displayName: 'Ana' });
+    await useCase.execute({ sessionId: 'session-1', guestId: 'g-2', displayName: 'Bea' });
+    const cal = await useCase.execute({ sessionId: 'session-1', guestId: 'g-3', displayName: 'Cal' });
+
+    expect(cal).toEqual({ participantId: ana.participantId, participantIndex: 1, retour: false });
+    const participants = (await sessions.findById('session-1'))?.participants;
+    expect(participants).toHaveLength(2);
+    expect(participants?.[0]?.memberNames).toEqual(['Ana', 'Cal']);
+  });
+
+  /** Un membre d'equipe qui se reconnecte retrouve SON equipe, pas une nouvelle place. */
+  it('rend son equipe a un membre qui revient', async () => {
+    const { useCase, sessions } = build();
+    sessions.add(sessionOf({ status: 'ouverte', maxParticipants: 1, participants: [] }));
+    const ana = await useCase.execute({ sessionId: 'session-1', guestId: 'g-1', displayName: 'Ana' });
     await useCase.execute({ sessionId: 'session-1', guestId: 'g-2', displayName: 'Bea' });
 
-    await expect(
-      useCase.execute({ sessionId: 'session-1', guestId: 'g-3', displayName: 'Cal' })).rejects.toThrow(SessionFullError);
+    const retour = await useCase.execute({ sessionId: 'session-1', guestId: 'g-2', displayName: 'Bea' });
+
+    expect(retour).toEqual({ participantId: ana.participantId, participantIndex: 1, retour: true });
+    expect((await sessions.findById('session-1'))?.participants[0]?.memberNames).toEqual(['Ana', 'Bea']);
   });
 
   /**
@@ -233,14 +253,18 @@ describe('JoinSessionUseCase', () => {
       expect(sessions.appels).toBe(1);
     });
 
-    it('revérifie le plafond quand le rival a pris la derniere place', async () => {
+    /** Le rival a pris la derniere place : Ana le rejoint (#83), au lieu d'etre refusee. */
+    it('revérifie le plafond quand le rival a pris la derniere place, et rejoint son equipe', async () => {
       const { useCase, sessions } = build(new SessionsOuUnRivalPasseDevant());
       sessions.add(sessionOf({ status: 'ouverte', maxParticipants: 1, participants: [] }));
 
-      await expect(
-        useCase.execute({ sessionId: 'session-1', guestId: 'g-1', displayName: 'Ana' })).rejects.toThrow(SessionFullError);
+      const r = await useCase.execute({ sessionId: 'session-1', guestId: 'g-1', displayName: 'Ana' });
+
       expect(sessions.indexTentes).toEqual([1]);
-      expect((await sessions.findById('session-1'))?.participants).toHaveLength(1);
+      const participants = (await sessions.findById('session-1'))?.participants;
+      expect(participants).toHaveLength(1);
+      expect(r.participantId).toBe(participants?.[0]?.id);
+      expect(participants?.[0]?.memberNames).toEqual(['Rival', 'Ana']);
     });
 
     it('abandonne apres dix essais en relancant le dernier refus', async () => {
