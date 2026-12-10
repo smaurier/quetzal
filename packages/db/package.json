@@ -10,7 +10,7 @@
     "./scripts/*": "./scripts/*"
   },
   "scripts": {
-    "build": "tsc && cp -r prisma dist/prisma",
+    "build": "tsc && node scripts/copier-prisma.mjs",
     "typecheck": "tsc --noEmit --project tsconfig.typecheck.json",
     "lint": "eslint src",
     "test": "vitest run",
