@@ -131,6 +131,7 @@ function PlayerBoard({ gameId, guestToken }: { gameId: string; guestToken: strin
         markedCardIds={tabla.markedCardIds}
         onToggle={toggle}
         disabled={game.status === 'finished'}
+        showCardNames={game.showCardNames}
       />
 
       <Button
