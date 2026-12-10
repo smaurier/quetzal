@@ -32,7 +32,7 @@ describe('ajouterProposition', () => {
   it('donne une premiere proposition vide a une question qui n en a aucune', () => {
     const apres = ajouterProposition([], () => 'neuve');
 
-    expect(apres).toEqual([{ id: 'neuve', rank: 1, label: '', imageId: null, isCorrect: false }]);
+    expect(apres).toEqual([{ id: 'neuve', rank: 1, label: '', imageId: null, imageAlt: null, isCorrect: false }]);
   });
 
   /**
