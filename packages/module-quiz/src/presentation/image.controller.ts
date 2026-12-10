@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import type { CardImageStore } from '@quetzal/core/images';
 import { ManageBankUseCase } from '../application/manage-bank.use-case.js';
-import { uploadQuizImageSchema } from './dto/quiz.dto.js';
+import { uploadImageSchema, uploadQuizImageSchema } from './dto/quiz.dto.js';
 
 export const QUIZ_IMAGE_STORE = 'QuizImageStore';
 
@@ -33,6 +33,22 @@ export class QuizImageController {
     const image = await this.images.findByHash(hash);
     if (image === null) throw new NotFoundException();
     return new StreamableFile(image.bytes, { type: image.mimeType });
+  }
+
+  /**
+   * #89 : l'image d'une proposition n'a pas de question où s'attacher. Elle
+   * rend son empreinte, que l'éditeur pose sur la proposition avec sa
+   * description.
+   */
+  @Post('images')
+  async upload(@Body() body: unknown): Promise<{ imageId: string }> {
+    const parsed = uploadImageSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const stored = await this.images.put({
+      mimeType: parsed.data.mimeType,
+      bytes: new Uint8Array(Buffer.from(parsed.data.data, 'base64')),
+    });
+    return { imageId: stored.contentHash };
   }
 
   @Post('questions/:questionId/image')

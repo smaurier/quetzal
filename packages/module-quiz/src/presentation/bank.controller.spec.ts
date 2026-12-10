@@ -26,7 +26,7 @@ describe('BankController, propositions affichables', () => {
     questionId = (await banque.findById('bank-1'))!.questions[0]!.id;
   });
 
-  function avecPremiereProposition(premiere: { label: string | null; imageId: string | null; imageAlt?: string | null }) {
+  function avecPremiereProposition(premiere: { label: string | null; imageId: string | null; imageAlt?: string | null | undefined }) {
     return {
       options: [
         { rank: 1, ...premiere, isCorrect: true },
