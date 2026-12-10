@@ -31,6 +31,33 @@
         "LOG_LEVEL"
       ]
     },
+    "@quetzal/db#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**",
+        "!.next/cache/**"
+      ],
+      "env": [
+        "MODULES",
+        "NEXT_PUBLIC_MODULES",
+        "NEXT_PUBLIC_API_URL",
+        "NEXT_PUBLIC_HOST_URL",
+        "HOST_URL",
+        "API_URL",
+        "DATABASE_URL",
+        "BETTER_AUTH_SECRET",
+        "GUEST_TOKEN_SECRET",
+        "SENTRY_DSN_API",
+        "SENTRY_DSN_HOST",
+        "NEXT_PUBLIC_SENTRY_DSN_HOST",
+        "NODE_ENV",
+        "LOG_LEVEL"
+      ],
+      "cache": false
+    },
     "dev": {
       "cache": false,
       "persistent": true,
