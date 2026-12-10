@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { eventBus } from '@quetzal/core';
-import { PrismaCardImageStore } from '@quetzal/core/images';
+import { IMAGE_MODULE_SLUG, PrismaCardImageStore } from '@quetzal/core/images';
 import { AnswerQuestionUseCase } from './application/answer-question.use-case.js';
 import { FinishSessionUseCase } from './application/finish-session.use-case.js';
 import { ManageBankUseCase } from './application/manage-bank.use-case.js';
@@ -30,6 +30,8 @@ const horlogeMurale: Horloge = () => Date.now();
     { provide: BANKS, useClass: PrismaQuestionBankRepository },
     { provide: QUIZ_SESSIONS, useClass: PrismaSessionRepository },
     { provide: QUIZ_IMAGE_STORE, useClass: PrismaCardImageStore },
+    // #81/#84 : chaque image retient le module qui l'a téléversée.
+    { provide: IMAGE_MODULE_SLUG, useValue: 'quiz' },
     { provide: HORLOGE, useValue: horlogeMurale },
     {
       provide: ManageBankUseCase,
