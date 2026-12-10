@@ -2,9 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { ParticipantIndexTakenError, SessionClosedToJoinError, SessionNotFoundError } from '../domain/errors.js';
 import { placerArrivant } from '../domain/repartition.js';
 import { peutRejoindre } from '../domain/session-status.js';
-import type { SessionRepository } from '../domain/ports/session.repository.js';
+import type { Session, SessionRepository } from '../domain/ports/session.repository.js';
 
-const ESSAIS_D_ENTREE = 10;
+/**
+ * ⛔ Issue #82, mesuré le 10/12 : à 40 téléphones lancés d'un coup, dix essais
+ * fixes laissaient 28 élèves dehors. Ce qui se dispute l'index, ce sont les
+ * CRÉATIONS de participants, au plus `maxParticipants` : un élève peut perdre
+ * contre chacune. La marge couvre la dernière place partie pendant qu'il
+ * relit, qui le fait basculer sur « rejoindre une équipe ». Même remède que
+ * le loto (#32).
+ */
+const MARGE_ESSAIS = 3;
+const essaisMaximum = (maxParticipants: number): number => maxParticipants + MARGE_ESSAIS;
 
 export interface PlaceAttribuee {
   participantId: string;
@@ -26,22 +35,21 @@ export class JoinSessionUseCase {
     // venir du MÊME invité (deux reconnexions simultanées), et retenter à
     // l'aveugle lui donnerait un second participant.
     for (let essai = 1; ; essai += 1) {
+      const session = await this.sessions.findById(input.sessionId);
+      if (session === null) throw new SessionNotFoundError(input.sessionId);
       try {
-        return await this.entrer(input);
+        return await this.entrer(session, input);
       } catch (erreur) {
-        if (!(erreur instanceof ParticipantIndexTakenError) || essai === ESSAIS_D_ENTREE) throw erreur;
+        if (!(erreur instanceof ParticipantIndexTakenError) || essai >= essaisMaximum(session.maxParticipants)) throw erreur;
       }
     }
   }
 
-  private async entrer(input: {
+  private async entrer(session: Session, input: {
     sessionId: string;
     guestId: string;
     displayName: string;
   }): Promise<PlaceAttribuee> {
-    const session = await this.sessions.findById(input.sessionId);
-    if (session === null) throw new SessionNotFoundError(input.sessionId);
-
     // ⛔ La reconnexion est cherchée AVANT le plafond : un élève qui a déjà sa
     // place doit la retrouver même sur une séance pleine. L'ordre inverse
     // l'exclurait pour une coupure réseau, sur un wifi d'établissement peu
