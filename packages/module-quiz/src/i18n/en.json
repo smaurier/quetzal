@@ -83,6 +83,36 @@
       },
       "countdown": {
         "secondsLeft": "{count, plural, one {# second left} other {# seconds left}}"
+      },
+      "play": {
+        "connecting": "Connecting to the session",
+        "waiting": "Wait for the question to appear",
+        "questionOf": "Question {rank} of {total}",
+        "closed": "The question is closed",
+        "finished": "The session is over",
+        "playingAs": "You are playing as {label}",
+        "answerChoice": "Choose an answer",
+        "answerTyped": "Type your answer",
+        "optionN": "Option {rank}",
+        "send": "Send",
+        "sent": "Answer sent",
+        "correct": "Correct",
+        "wrong": "Wrong",
+        "inGrace": "Accepted just in time",
+        "tooLate": "Too late for this question",
+        "alreadyAnswered": "You already answered this question",
+        "invalidAnswer": "Your answer was not sent. Try again.",
+        "yourScore": "Your score: {score, plural, one {# point} other {# points}}",
+        "podium": "Ranking",
+        "podiumLine": "{label}: {score, plural, one {# point} other {# points}}",
+        "podiumLineYou": "{label} (you): {score, plural, one {# point} other {# points}}",
+        "error": {
+          "notOpen": "This session is not accepting players right now. Tell your teacher.",
+          "notFound": "This session does not exist",
+          "full": "The session is full. Tell your teacher.",
+          "invalidName": "This nickname is not valid. Pick another one.",
+          "generic": "Unable to continue right now. Tell your teacher."
+        }
       }
     }
   }

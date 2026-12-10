@@ -83,6 +83,36 @@
       },
       "countdown": {
         "secondsLeft": "{count, plural, one {# seconde restante} other {# secondes restantes}}"
+      },
+      "play": {
+        "connecting": "Connexion à la séance en cours",
+        "waiting": "Attends que la question s affiche",
+        "questionOf": "Question {rank} sur {total}",
+        "closed": "La question est fermée",
+        "finished": "La séance est terminée",
+        "playingAs": "Tu joues sous le nom {label}",
+        "answerChoice": "Choisis une réponse",
+        "answerTyped": "Écris ta réponse",
+        "optionN": "Proposition {rank}",
+        "send": "Envoyer",
+        "sent": "Réponse envoyée",
+        "correct": "Juste",
+        "wrong": "Faux",
+        "inGrace": "Réponse acceptée de justesse",
+        "tooLate": "Trop tard pour cette question",
+        "alreadyAnswered": "Tu as déjà répondu à cette question",
+        "invalidAnswer": "Ta réponse n est pas partie. Réessaie.",
+        "yourScore": "Ton score : {score, plural, one {# point} other {# points}}",
+        "podium": "Classement",
+        "podiumLine": "{label} : {score, plural, one {# point} other {# points}}",
+        "podiumLineYou": "{label} (toi) : {score, plural, one {# point} other {# points}}",
+        "error": {
+          "notOpen": "Cette séance n accepte pas d entrée pour le moment. Préviens ton enseignante.",
+          "notFound": "Cette séance n existe pas",
+          "full": "La séance est complète. Préviens ton enseignante.",
+          "invalidName": "Ce pseudo n est pas valable. Choisis-en un autre.",
+          "generic": "Impossible de continuer pour le moment. Préviens ton enseignante."
+        }
       }
     }
   }
