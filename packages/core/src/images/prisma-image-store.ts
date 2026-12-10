@@ -91,8 +91,12 @@ export class PrismaCardImageStore implements CardImageStore {
       this.fournisseurs.map((fournisseur) => fournisseur.referencedImageIds()));
     const referencees = [...new Set(listes.flat())];
 
+    // ⛔ Par EMPREINTE (#137) : c'est ce que les modules référencent
+    // (`imageId: stored.contentHash`). Comparer l'identifiant de ligne rendait
+    // TOUTE image orpheline : supprimer un jeu effaçait toutes celles du
+    // locataire.
     const { count } = await this.prisma.loto_CardImage.deleteMany({
-      where: { id: { notIn: referencees } },
+      where: { contentHash: { notIn: referencees } },
     });
     return count;
   }
