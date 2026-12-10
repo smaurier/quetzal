@@ -83,7 +83,11 @@ export class GameSnapshotUseCase {
         teamId: team.id,
         cards: team.cardIds.flatMap((cardId) => {
           const card = byId.get(cardId);
-          return card === undefined ? [] : [card];
+          if (card === undefined) return [];
+          // #107 : masqué à l'écran, le nom ne doit pas partir vers le
+          // téléphone non plus (onglet réseau). L'image reste, c'est elle
+          // que l'élève cherche.
+          return [game.settings.showCardNames ? card : { ...card, label: '' }];
         }),
         markedCardIds: team.markedCardIds,
         blockedUntilDraw: team.blockedUntilDraw,
