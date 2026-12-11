@@ -26,8 +26,7 @@ import { describe, it, expect } from 'vitest';
  */
 
 const racineNoyau = fileURLToPath(new URL('..', import.meta.url));
-// #81, étape 3 : l'adaptateur ne touche plus l'ancienne `loto_CardImage`,
-// que l'étape 4 supprime.
+// #81 : l'ancienne `loto_CardImage` n'existe plus (étape 4).
 const TABLES = ['moduleImage'] as const;
 // ⚠️ Limite de mot obligatoire, et c est une mutation qui l a montre : chercher
 // `loto_CardImage` en sous-chaine trouve aussi `loto_CardImageX`, donc renommer
