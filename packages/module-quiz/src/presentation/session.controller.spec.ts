@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
@@ -31,6 +31,18 @@ describe('SessionController, par HTTP', () => {
   let banques: FakeQuestionBankRepository;
   let emis: ReturnType<typeof fakeServer>['emis'];
   const emissionsCassees = new Set<string>();
+
+  /**
+   * Le chargement de l'adaptateur HTTP de Nest, payé une fois, à part. Mesuré
+   * le 11/12 : fichier seul, le premier `beforeEach` prenait 1 993 ms contre
+   * 15 à 65 ms ensuite, et ce surcoût venait de ce chargement (le premier
+   * tombe à 100 ms une fois l'adaptateur chargé ici). Sous la charge d'une
+   * passe turbo, il dépassait les 10 s du délai par défaut : deux échecs le
+   * 10/12, toujours sur le premier test du fichier.
+   */
+  beforeAll(async () => {
+    await import('@nestjs/platform-express');
+  }, 60_000);
 
   beforeEach(async () => {
     sessions = new FakeSessionRepository();
