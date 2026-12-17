@@ -124,3 +124,60 @@ export class InvalidExtraTimeError extends DomainError {
     super(`Aménagement de temps invalide : ${raison}`);
   }
 }
+
+export class RosterNotFoundError extends DomainError {
+  constructor(rosterId: string) {
+    super(`Classe introuvable : ${rosterId}`);
+  }
+}
+
+export class StudentNotFoundError extends DomainError {
+  constructor(studentId: string) {
+    super(`Élève introuvable : ${studentId}`);
+  }
+}
+
+/** Spec L3 : deux noms que l'écran de l'élève ne distingue pas. */
+export class StudentNameTakenError extends DomainError {
+  constructor(display: string) {
+    super(`Un élève de cette classe s'appelle déjà ${display}`);
+  }
+}
+
+export class RosterFullError extends DomainError {
+  constructor(max: number) {
+    super(`Une classe compte ${String(max)} élèves au plus`);
+  }
+}
+
+export class StudentNotInRosterError extends DomainError {
+  constructor(studentId: string) {
+    super(`L'élève ${studentId} n'est pas dans la classe de cette séance`);
+  }
+}
+
+/** Spec L7 : refusé, jamais repris ; c'est l'enseignante qui libère un nom. */
+export class StudentAlreadyHeldError extends DomainError {
+  constructor(studentId: string) {
+    super(`Le nom de l'élève ${studentId} est déjà pris dans cette séance`);
+  }
+}
+
+export class GuestAlreadySeatedError extends DomainError {
+  constructor(studentId: string) {
+    super(`Cet appareil tient déjà un nom, il ne peut pas prendre celui de l'élève ${studentId}`);
+  }
+}
+
+/** Rien ne place un invité anonyme dans une séance liée à une classe : il choisit son nom. */
+export class RosterSessionNeedsClaimError extends DomainError {
+  constructor(sessionId: string) {
+    super(`La séance ${sessionId} est liée à une classe : l'élève choisit son nom`);
+  }
+}
+
+export class NotARosterSessionError extends DomainError {
+  constructor(sessionId: string) {
+    super(`La séance ${sessionId} n'est liée à aucune classe`);
+  }
+}
