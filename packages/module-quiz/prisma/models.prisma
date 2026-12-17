@@ -92,6 +92,9 @@ model Quiz_Session {
   id              String
   tenantId        String
   deckId          String?
+  /// Spec liste de classe, L1 : une séance liée à une classe fait entrer
+  /// chaque élève par son nom. NULL : la séance d'avant, nom tapé.
+  rosterId        String?
   mode            String   @db.VarChar(10)
   status          String   @db.VarChar(12) @default("brouillon")
   maxParticipants Int
@@ -115,6 +118,10 @@ model Quiz_Session {
   // avertissement « referenced field is required » vise tenantId, que la base
   // ne touche justement pas.
   deck         Quiz_Deck?            @relation(fields: [deckId, tenantId], references: [id, tenantId], onDelete: SetNull)
+  // ⚠️ Même SQL écrit à la main que deckId (migration 20261217120000) : la
+  // base ne vide que rosterId. Supprimer une classe garde l'historique de ses
+  // séances (spec liste de classe, L10).
+  roster       Quiz_Roster?          @relation(fields: [rosterId, tenantId], references: [id, tenantId], onDelete: SetNull)
   questions    Quiz_SessionQuestion[]
   participants Quiz_Participant[]
 
@@ -179,15 +186,25 @@ model Quiz_Participant {
   /// pour les équipes du loto.
   name             String? @db.VarChar(40)
   score            Int     @default(0)
+  /// L'élève de la classe, dans une séance liée. Supprimer l'élève supprime sa
+  /// participation et ses réponses (spec liste de classe, L10).
+  studentId        String?
+  /// L'invité qui tient le nom. NULL : l'enseignante l'a libéré (L7). Le
+  /// prendre est une écriture conditionnelle « là où il est vide » : de deux
+  /// appareils qui visent le même nom libéré, un seul l'obtient.
+  holderGuestId    String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   session Quiz_Session   @relation(fields: [sessionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  student Quiz_Student?  @relation(fields: [studentId, tenantId], references: [id, tenantId], onDelete: Cascade)
   members Quiz_Member[]
   answers Quiz_Answer[]
 
   @@id([id, tenantId])
   @@unique([sessionId, participantIndex, tenantId])
+  /// Un élève, une place par séance.
+  @@unique([sessionId, studentId, tenantId])
   @@index([tenantId, sessionId])
 }
 
@@ -240,4 +257,46 @@ model Quiz_Answer {
   @@id([id, tenantId])
   @@unique([sessionQuestionId, participantId, tenantId])
   @@index([tenantId, sessionQuestionId])
+}
+
+/// Une classe d'Elda (#146, étape 1). Dans le module et non au noyau : la
+/// séance qui l'utilise est une donnée du quiz (spec liste de classe, L2).
+model Quiz_Roster {
+  id        String
+  tenantId  String
+  name      String   @db.VarChar(60)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  students Quiz_Student[]
+  sessions Quiz_Session[]
+
+  @@id([id, tenantId])
+  @@index([tenantId])
+}
+
+/// Un élève : prénom et nom facultatif, le minimum (spec liste de classe, L3).
+model Quiz_Student {
+  id               String
+  tenantId         String
+  rosterId         String
+  firstName        String   @db.VarChar(32)
+  lastName         String?  @db.VarChar(32)
+  /// Le nom affiché normalisé : deux noms que l'écran de l'élève ne distingue
+  /// pas ont la même clé, et l'unicité dans la classe tient sur elle.
+  nameKey          String   @db.VarChar(64)
+  /// CHECK ('none', 'one_third', 'custom') et pourcentage de 1 à 900, rempli si
+  /// et seulement si `custom` (L4).
+  extraTimeKind    String   @default("none") @db.VarChar(10)
+  extraTimePercent Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  roster       Quiz_Roster        @relation(fields: [rosterId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  participants Quiz_Participant[]
+
+  @@id([id, tenantId])
+  @@unique([rosterId, nameKey, tenantId])
+  @@index([tenantId, rosterId])
 }

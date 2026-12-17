@@ -65,7 +65,7 @@ describe('PrismaRosterRepository (intégration)', () => {
     ]));
   });
 
-  it('rosters les classes avec leur nombre d élèves', async () => {
+  it('liste les classes avec leur nombre d élèves', async () => {
     const { tenantId, ownerId } = await seedTenant();
     const repo = new PrismaRosterRepository();
 
