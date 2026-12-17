@@ -266,6 +266,7 @@ export class PrismaSessionRepository implements SessionRepository {
     guestLocale: string | null;
     joinCode: string;
     createdBy: string;
+    rosterId?: string;
   }): Promise<Session> {
     const id = newId();
     try {

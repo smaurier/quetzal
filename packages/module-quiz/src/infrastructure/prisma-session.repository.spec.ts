@@ -6,6 +6,7 @@ import { lireSession, manqueLeParticipant, violeLUnicite, type LigneSession } fr
 const ligne = (overrides: Partial<LigneSession> = {}): LigneSession => ({
   id: 's-1',
   deckId: 'b-1',
+  rosterId: null,
   mode: 'defi',
   status: 'ouverte',
   maxParticipants: 6,
