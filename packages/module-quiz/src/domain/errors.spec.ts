@@ -30,6 +30,7 @@ import {
   GuestAlreadySeatedError,
   RosterSessionNeedsClaimError,
   SessionWithoutRosterError,
+  SeatNotHeldError,
 } from './errors';
 
 /**
@@ -69,6 +70,7 @@ describe('erreurs du domaine quiz', () => {
     new GuestAlreadySeatedError('e-1'),
     new RosterSessionNeedsClaimError('s-1'),
     new SessionWithoutRosterError('s-1'),
+    new SeatNotHeldError('p-1'),
   ];
 
   it('heritent toutes de DomainError', () => {

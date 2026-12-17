@@ -4,9 +4,15 @@ import { AnswerQuestionUseCase } from '../application/answer-question.use-case.j
 import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
 import { JoinSessionUseCase } from '../application/join-session.use-case.js';
 import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
+import { ReleaseStudentUseCase } from '../application/release-student.use-case.js';
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
 import { SessionReportUseCase } from '../application/session-report.use-case.js';
-import { FakeQuestionBankRepository, FakeSessionRepository, sessionOf } from '../application/testing/fake-repositories.js';
+import {
+  FakeQuestionBankRepository,
+  FakeSessionRepository,
+  frozenQuestionOf,
+  sessionOf,
+} from '../application/testing/fake-repositories.js';
 import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { QuizBroadcaster, etatPourLaSalle } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
@@ -75,8 +81,9 @@ describe('QuizGateway, séance liée à une classe', () => {
 
     expect(stateOf(emis).session.roster).toHaveLength(2);
     const keys = clesProfondes(stateOf(emis));
-    expect(keys.has('extraTime')).toBe(false);
-    expect(keys.has('percent')).toBe(false);
+    for (const leaked of ['extraTime', 'extraTimeKind', 'extraTimePercent', 'kind', 'percent']) {
+      expect(keys.has(leaked), leaked).toBe(false);
+    }
   });
 
   it('assoit l élève qui choisit son nom, lui rend son état, et prévient la salle', async () => {
@@ -123,6 +130,44 @@ describe('QuizGateway, séance liée à une classe', () => {
 
     expect(emis).toEqual([]);
     expect((await sessions.findById('session-1'))?.participants).toEqual([]);
+  });
+
+  /** Relecture indépendante du 17/12 : la libération tombe entre l'écriture du siège et l'entrée dans la sous-salle. */
+  it('coupe l appareil dont le nom est libéré pendant qu il entre dans sa sous-salle', async () => {
+    const release = new ReleaseStudentUseCase(sessions);
+    const device = fauxSocket(guest('g-1'));
+    await gateway.handleConnection(device.socket);
+    const join = device.socket.join.bind(device.socket);
+    device.socket.join = async (target: string | string[]) => {
+      if (target !== room) await release.execute({ sessionId: 'session-1', studentId: lucasId });
+      return join(target);
+    };
+
+    await gateway.handleClaim({ studentId: lucasId }, device.socket);
+
+    expect(device.emis.at(-1)).toEqual({ event: 'seat-released', payload: {} });
+    expect(device.etat.coupe).toBe(true);
+    expect(device.socket.data.participantId).toBeUndefined();
+  });
+
+  it('coupe, et le dit à lui seul, l appareil qui répond pour un nom qu il ne tient plus', async () => {
+    sessions.add(sessionOf({
+      id: 'session-1',
+      rosterId: 'roster-1',
+      status: 'en-cours',
+      mode: 'controle',
+      questions: [frozenQuestionOf(1, { id: 'sq-1', openedAt: new Date(T0), deadlineAt: null, timeLimitResolved: null })],
+      participants: [{ id: 'p-lucas', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Lucas M.'] }],
+      seats: [{ participantId: 'p-lucas', studentId: lucasId, holderGuestId: 'g-new' }],
+    }));
+    const stale = fauxSocket({ ...guest('g-old'), participantId: 'p-lucas' });
+
+    await gateway.handleAnswer({ sessionQuestionId: 'sq-1', optionId: 'o-juste-1' }, stale.socket);
+
+    expect(stale.emis).toEqual([{ event: 'seat-released', payload: {} }]);
+    expect(stale.etat.coupe).toBe(true);
+    expect(broadcast.filter((e) => e.room.includes('p-lucas'))).toEqual([]);
+    expect(await sessions.answersFor('sq-1')).toHaveLength(0);
   });
 
   it('rend sa place à l appareil qui tient un nom quand il se reconnecte', async () => {
