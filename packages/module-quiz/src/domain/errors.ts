@@ -118,3 +118,9 @@ export class InvalidStudentNameError extends DomainError {
     super(`Nom d'élève invalide : ${raison}`);
   }
 }
+
+export class InvalidExtraTimeError extends DomainError {
+  constructor(raison: string) {
+    super(`Aménagement de temps invalide : ${raison}`);
+  }
+}
