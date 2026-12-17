@@ -11,6 +11,19 @@ export const clientManifest: ClientModuleManifest = {
       requiredRoles: ['owner', 'creator'],
       layout: 'shell',
     },
+    // Littéral avant `:bankId` : le routeur de l'hôte fait gagner un segment littéral.
+    {
+      path: 'rosters',
+      component: () => import('./presentation/ui/rosters-page.js'),
+      requiredRoles: ['owner', 'creator'],
+      layout: 'shell',
+    },
+    {
+      path: 'rosters/:rosterId',
+      component: () => import('./presentation/ui/roster-editor.js'),
+      requiredRoles: ['owner', 'creator'],
+      layout: 'shell',
+    },
     {
       path: ':bankId',
       component: () => import('./presentation/ui/bank-editor.js'),

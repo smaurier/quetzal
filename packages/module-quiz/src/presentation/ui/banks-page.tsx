@@ -77,6 +77,9 @@ export default function BanksPage() {
   return (
     <Card className="flex flex-col gap-4 p-6">
       <h1 className="text-2xl font-bold">{t('module.quiz.banks.title')}</h1>
+      <a href="/modules/quiz/rosters" className="self-start">
+        {t('module.quiz.rosters.manage')}
+      </a>
 
       <div className="flex items-end gap-2">
         <div className="flex flex-col gap-1">

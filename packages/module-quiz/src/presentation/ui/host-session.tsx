@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { toDataURL } from 'qrcode';
 import { apiClient, getCurrentTenantId } from '@quetzal/core/client';
 import { Button, Card, Input, Label } from '@quetzal/ui';
@@ -23,6 +23,7 @@ import {
 } from './pilotage.js';
 import type { ParticipantVue } from './quiz-socket-state.js';
 import { useQuizSocket } from './use-quiz-socket.js';
+import { sortStudents } from '../../domain/roster-order.js';
 
 /**
  * ⛔ Un `Record<string, string>` et non une forme nommée : le contrat du noyau
@@ -53,6 +54,7 @@ async function lireCorps(res: Response): Promise<unknown> {
 export default function HostSession(props: Props) {
   const sessionId = props['sessionId'];
   const t = useTranslations('module.quiz.session');
+  const locale = useLocale();
   const { session, question, closed, finished, error } = useQuizSocket({ sessionId: sessionId ?? '' });
   const [erreur, setErreur] = useState<CleErreur | null>(null);
   const [enVol, setEnVol] = useState(false);
@@ -77,7 +79,7 @@ export default function HostSession(props: Props) {
   const adresse =
     sessionId === undefined || typeof window === 'undefined'
       ? null
-      : adresseDEntree({ origin: window.location.origin, sessionId, tenantId });
+      : adresseDEntree({ origin: window.location.origin, sessionId, tenantId, withRoster: session !== null && session.roster !== null });
 
   // Grand et avec une marge large : lu depuis le fond d'une classe, une zone
   // de silence trop fine rend le flashage peu fiable (même choix que le loto).
@@ -173,6 +175,19 @@ export default function HostSession(props: Props) {
           // nom dérivé (issue #29 du loto).
           body: JSON.stringify({ name: saisi.trim() === '' ? null : saisi.trim() }),
         });
+      if (!res.ok) setErreur(cleErreurDeCommande(res.status, await lireCorps(res)));
+    } catch {
+      setErreur('errorGeneric');
+    }
+  }
+
+  /** Spec L7 : l'appareil qui tenait le nom est prévenu puis coupé, et l'élève peut le reprendre ailleurs. */
+  async function liberer(studentId: string): Promise<void> {
+    if (sessionId === undefined) return;
+    try {
+      const res = await apiClient().apiFetch(`/api/modules/quiz/sessions/${sessionId}/students/${studentId}/release`, {
+        method: 'POST',
+      });
       if (!res.ok) setErreur(cleErreurDeCommande(res.status, await lireCorps(res)));
     } catch {
       setErreur('errorGeneric');
@@ -331,6 +346,34 @@ export default function HostSession(props: Props) {
               <li key={ligne.participantId}>{t('podiumLine', { label: ligne.label, score: ligne.score })}</li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {session.roster !== null && (
+        <section aria-labelledby="quiz-roster" className="flex flex-col gap-3">
+          <h2 id="quiz-roster" className="text-2xl font-semibold">{t('rosterHeading')}</h2>
+          {session.roster.length === 0 ? (
+            <p>{t('rosterEmpty')}</p>
+          ) : (
+            <ul className="grid gap-2 md:grid-cols-2" data-testid="roster-seats">
+              {sortStudents(session.roster, locale).map((seat) => (
+                <li
+                  key={seat.studentId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2"
+                  data-testid={`seat-${seat.studentId}`}
+                >
+                  <span className="text-lg font-semibold">{seat.display}</span>
+                  <span>{t(seat.taken ? 'rosterIn' : 'rosterOut')}</span>
+                  {/* Le nom dans le bouton : « Libérer » répété ne dirait pas lequel (RGAA 6.1). */}
+                  {seat.taken && session.status !== 'terminee' && (
+                    <Button variant="secondary" onClick={() => void liberer(seat.studentId)} data-testid={`release-${seat.studentId}`}>
+                      {t('release', { name: seat.display })}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
 

@@ -1,6 +1,50 @@
 {
   "module": {
     "quiz": {
+      "rosters": {
+        "title": "Clases",
+        "intro": "Una clase solo guarda el nombre de cada alumno y, si hace falta, su apellido. Basta con la inicial.",
+        "newName": "Nombre de la nueva clase",
+        "create": "Crear la clase",
+        "empty": "Todavía no hay ninguna clase.",
+        "studentCount": "{count, plural, =0 {ningún alumno} one {# alumno} other {# alumnos}}",
+        "open": "Abrir la clase {name}",
+        "manage": "Gestionar las clases",
+        "back": "Volver a las clases",
+        "rename": "Nombre de la clase",
+        "saveName": "Guardar el nombre",
+        "deleteRoster": "Eliminar la clase {name}",
+        "confirmDeleteRoster": "¿Eliminar la clase {name}, sus alumnos y todos sus resultados? Es definitivo.",
+        "confirmDelete": "Confirmar la eliminación",
+        "cancel": "Cancelar",
+        "studentsHeading": "Alumnos",
+        "noStudents": "No hay alumnos en esta clase.",
+        "addHeading": "Añadir un alumno",
+        "editHeading": "Modificar a {name}",
+        "firstName": "Nombre",
+        "lastName": "Apellido (opcional)",
+        "lastNameHint": "Basta con la inicial. Más solo para distinguir a dos alumnos.",
+        "extraTime": "Tiempo adicional",
+        "extraTimeNone": "Ninguno",
+        "extraTimeOneThird": "Un tercio más",
+        "extraTimeCustom": "Otro",
+        "extraTimePercent": "Porcentaje de tiempo adicional, de 1 a 900",
+        "addStudent": "Añadir el alumno",
+        "saveStudent": "Guardar",
+        "editStudent": "Modificar a {name}",
+        "deleteStudent": "Eliminar a {name}",
+        "confirmDeleteStudent": "{count, plural, =0 {¿Eliminar a {name}?} one {¿Eliminar a {name} y su participación en una sesión?} other {¿Eliminar a {name} y sus # participaciones?}} Es definitivo.",
+        "extraTimeShowNone": "Sin tiempo adicional",
+        "extraTimeShowOneThird": "Un tercio más",
+        "extraTimeShowCustom": "{percent} % de tiempo adicional",
+        "error": {
+          "nameTaken": "Un alumno de esta clase ya tiene este nombre. Añade letras del apellido para distinguirlos.",
+          "invalidName": "El nombre es obligatorio y el nombre mostrado cabe en 32 caracteres.",
+          "invalidExtraTime": "El tiempo adicional va de 1 a 900 %.",
+          "full": "Una clase tiene 60 alumnos como máximo.",
+          "generic": "No se pudo guardar. Inténtalo de nuevo."
+        }
+      },
       "nav": {
         "title": "Cuestionario"
       },
@@ -43,6 +87,13 @@
         "inenregistrableAucuneReponseAcceptee": "Se necesita al menos una respuesta aceptada"
       },
       "session": {
+        "rosterLabel": "Clase",
+        "rosterNone": "Ninguna, cada alumno escribe su nombre",
+        "rosterHeading": "La clase",
+        "rosterIn": "En la sesión",
+        "rosterOut": "Todavía no está",
+        "release": "Liberar el nombre de {name}",
+        "rosterEmpty": "Esta clase no tiene alumnos.",
         "title": "Sesión",
         "create": "Nueva sesión",
         "mode": "Modo de juego",
@@ -123,6 +174,18 @@
         "secondsLeft": "{count, plural, one {# segundo restante} other {# segundos restantes}}"
       },
       "play": {
+        "enterRoster": "Pulsa Entrar y luego elige tu nombre en la lista.",
+        "pickName": "¿Quién eres?",
+        "nameTaken": "{name}, ya en la sesión",
+        "itsMe": "Soy yo",
+        "emptyRoster": "La lista está vacía. Avisa a tu profesora.",
+        "released": "Tu profesora liberó tu nombre en este dispositivo.",
+        "claim": {
+          "taken": "Este nombre ya está ocupado. Avisa a tu profesora.",
+          "alreadySeated": "Ya elegiste un nombre en este dispositivo.",
+          "unknown": "Este nombre ya no está en la clase. Elige el tuyo.",
+          "failed": "No se puede tomar este nombre ahora. Inténtalo de nuevo."
+        },
         "retry": "Volver a la entrada",
         "connecting": "Conectando con la sesión",
         "waiting": "Espera a que aparezca la pregunta",
