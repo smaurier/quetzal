@@ -38,9 +38,9 @@ export class FakeRosterRepository implements RosterRepository {
   readonly rosters = new Map<string, StoredRoster>();
   readonly students = new Map<string, StoredStudent>();
   readonly participationCounts = new Map<string, number>();
-  /** Test setup: rosters an open or running session uses, students seated in one. */
-  readonly liveRosterIds = new Set<string>();
-  readonly liveStudentIds = new Set<string>();
+  /** Test setup: rosters a session not finished yet uses, students seated in one. */
+  readonly rostersInUse = new Set<string>();
+  readonly studentsInUse = new Set<string>();
 
   async list(): Promise<readonly RosterSummary[]> {
     return [...this.rosters.values()].map((roster) => this.summaryOf(roster));
@@ -89,12 +89,12 @@ export class FakeRosterRepository implements RosterRepository {
     this.students.set(studentId, { ...current, ...draft });
   }
 
-  async inLiveSession(rosterId: string): Promise<boolean> {
-    return this.liveRosterIds.has(rosterId);
+  async inUnfinishedSession(rosterId: string): Promise<boolean> {
+    return this.rostersInUse.has(rosterId);
   }
 
-  async seatedInLiveSession(studentId: string): Promise<boolean> {
-    return this.liveStudentIds.has(studentId);
+  async seatedInUnfinishedSession(studentId: string): Promise<boolean> {
+    return this.studentsInUse.has(studentId);
   }
 
   async deleteStudent(studentId: string): Promise<void> {

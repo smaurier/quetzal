@@ -455,6 +455,9 @@ export class PrismaSessionRepository implements SessionRepository {
       throw err;
     }
     if (count === 0) return false;
+    // A release cut between its two writes leaves the former holder's member: the same device taking
+    // the name back would otherwise hit `@@unique([participantId, guestId, tenantId])`.
+    await this.prisma.quiz_Member.deleteMany({ where: { participantId: input.participantId, guestId: input.guestId } });
     await this.prisma.quiz_Member.create({
       data: { id: newId(), participantId: input.participantId, guestId: input.guestId, displayName: input.displayName },
     });

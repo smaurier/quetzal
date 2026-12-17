@@ -155,13 +155,24 @@ export class QuizBroadcaster {
     this.emit(this.participantRoom(sessionId, participantId), 'answer-refused', { reason });
   }
 
-  /** Never throws, like every broadcast: the release is already written when this runs. */
-  studentReleased(sessionId: string, participantId: string): void {
+  /**
+   * Tells and cuts the former holder's sockets only: a device that took the name back in the meantime
+   * shares the room, and must not hear that its name was released. Never throws, like every broadcast:
+   * the release is already written when this runs.
+   */
+  async studentReleased(sessionId: string, participantId: string, holderGuestId: string): Promise<void> {
     const room = this.participantRoom(sessionId, participantId);
-    this.emit(room, 'seat-released', {});
-    if (this.server === null) return;
+    if (this.server === null) {
+      logger.error({ module: 'quiz', action: 'broadcast.detached', event: 'seat-released', room }, 'quiz: diffusion demandée avant attachement du serveur');
+      return;
+    }
     try {
-      this.server.in(room).disconnectSockets(true);
+      for (const socket of await this.server.in(room).fetchSockets()) {
+        const data: unknown = socket.data;
+        if (typeof data !== 'object' || data === null || !('guestId' in data) || data.guestId !== holderGuestId) continue;
+        socket.emit('seat-released', {});
+        socket.disconnect(true);
+      }
     } catch (err) {
       this.journaliser(err, 'seat-released', room);
     }

@@ -84,7 +84,7 @@ export class SessionController {
   async release(@Param('id') id: string, @Param('studentId') studentId: string) {
     const released = await this.releaseStudent.execute({ sessionId: id, studentId });
     if (released !== null) {
-      this.broadcaster.studentReleased(id, released.participantId);
+      await this.broadcaster.studentReleased(id, released.participantId, released.holderGuestId);
       await this.broadcaster.sessionChanged(id);
     }
     return { released: released !== null };

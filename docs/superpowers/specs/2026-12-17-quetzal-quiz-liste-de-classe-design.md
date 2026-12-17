@@ -152,7 +152,16 @@ par une écriture conditionnelle (§ 5, `holderGuestId`).
   donnaient deux noms, la règle ne vivant que dans une lecture.
 - **La libération est conditionnelle au porteur lu**, et ne retire que son
   membre : un double clic sur « Libérer » évinçait l'appareil qui venait de
-  reprendre le nom.
+  reprendre le nom. Seuls les appareils du porteur libéré sont prévenus et
+  coupés, jamais un appareil qui aurait repris le nom entre-temps.
+
+**Limite connue, assumée pour l'étape 1** (seconde relecture du 17/12) : la
+vérification du porteur et l'écriture de la réponse ne sont pas une seule
+écriture. Si l'enseignante libère le nom ET qu'un autre appareil le reprend
+dans les millisecondes où une réponse de l'ancien appareil est en vol, cette
+réponse est enregistrée sur la place de l'élève. L'étape 2 réécrit le passage
+(chacun à son rythme) et avec lui l'écriture des réponses : la condition sur le
+porteur y entrera.
 
 ### L8. Aucun changement au noyau : le jeton porte un nom neutre
 
@@ -184,11 +193,11 @@ L'anonymisation est écartée : « Participant 3 » dans une classe de douze se
 reconnaît. Le prix : c'est irréversible, et les statistiques d'une séance passée
 changent.
 
-**Pas pendant une séance** (relecture du 17/12) : supprimer une classe qu'une
-séance ouverte ou en cours utilise, ou un élève assis dans une telle séance, est
-refusé (409 `roster_in_use_error`). Sans ce refus, les appareils sans place
-attendaient sur un écran sans issue, et l'élève supprimé perdait sa place sans
-rien lire.
+**Pas pendant une séance** (relectures du 17/12) : supprimer une classe qu'une
+séance non terminée utilise, brouillon compris, ou un élève assis dans une telle
+séance, est refusé (409 `roster_in_use_error`). Sans ce refus, les appareils sans
+place attendaient sur un écran sans issue, l'élève supprimé perdait sa place sans
+rien lire, et un brouillon perdait sa classe sans le dire.
 
 ## 5. Modèle de données
 

@@ -44,10 +44,13 @@ export class ManageRosterUseCase {
     await this.rosters.rename(input.rosterId, input.name.trim());
   }
 
-  /** Not while a session uses it: its devices without a place would wait on a screen with no way out. */
+  /**
+   * Not while a session not finished yet uses it: its devices without a place would wait on a screen
+   * with no way out, and a draft would silently lose its roster.
+   */
   async delete(input: { rosterId: string }): Promise<void> {
     const roster = await this.require(input.rosterId);
-    if (await this.rosters.inLiveSession(roster.id)) throw new RosterInUseError(`la classe ${roster.name}`);
+    if (await this.rosters.inUnfinishedSession(roster.id)) throw new RosterInUseError(`la classe ${roster.name}`);
     await this.rosters.delete(input.rosterId);
   }
 
@@ -71,7 +74,7 @@ export class ManageRosterUseCase {
    */
   async removeStudent(input: { rosterId: string; studentId: string }): Promise<void> {
     await this.requireStudent(input.rosterId, input.studentId);
-    if (await this.rosters.seatedInLiveSession(input.studentId)) throw new RosterInUseError(`l'élève ${input.studentId}`);
+    if (await this.rosters.seatedInUnfinishedSession(input.studentId)) throw new RosterInUseError(`l'élève ${input.studentId}`);
     await this.rosters.deleteStudent(input.studentId);
   }
 

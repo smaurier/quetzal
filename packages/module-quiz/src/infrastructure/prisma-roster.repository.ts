@@ -39,8 +39,8 @@ interface RosterSummaryRow {
 
 const BY_ARRIVAL = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
 
-/** The statuses a student can still enter or answer in (`peutRejoindre`). */
-const LIVE_STATUSES: readonly SessionStatus[] = ['ouverte', 'en-cours'];
+/** Every session not finished yet: a draft linked to a roster counts, it would silently lose it. */
+const UNFINISHED = { not: 'terminee' satisfies SessionStatus };
 
 function readStudent(row: StudentRow): StudentEntry {
   return {
@@ -164,14 +164,11 @@ export class PrismaRosterRepository implements RosterRepository {
     await this.prisma.quiz_Student.deleteMany({ where: { id: studentId } });
   }
 
-  async inLiveSession(rosterId: string): Promise<boolean> {
-    return (await this.prisma.quiz_Session.count({ where: { rosterId, status: { in: LIVE_STATUSES } } })) > 0;
+  async inUnfinishedSession(rosterId: string): Promise<boolean> {
+    return (await this.prisma.quiz_Session.count({ where: { rosterId, status: UNFINISHED } })) > 0;
   }
 
-  async seatedInLiveSession(studentId: string): Promise<boolean> {
-    const count = await this.prisma.quiz_Participant.count({
-      where: { studentId, session: { status: { in: LIVE_STATUSES } } },
-    });
-    return count > 0;
+  async seatedInUnfinishedSession(studentId: string): Promise<boolean> {
+    return (await this.prisma.quiz_Participant.count({ where: { studentId, session: { status: UNFINISHED } } })) > 0;
   }
 }

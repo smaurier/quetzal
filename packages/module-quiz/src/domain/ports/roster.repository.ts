@@ -47,8 +47,8 @@ export interface RosterRepository {
   updateStudent(studentId: string, draft: StudentDraft): Promise<void>;
   deleteStudent(studentId: string): Promise<void>;
 
-  /** An open or running session uses this roster. */
-  inLiveSession(rosterId: string): Promise<boolean>;
-  /** The student holds a place in an open or running session. */
-  seatedInLiveSession(studentId: string): Promise<boolean>;
+  /** A session not finished yet (draft included) uses this roster. */
+  inUnfinishedSession(rosterId: string): Promise<boolean>;
+  /** The student holds a place in a session not finished yet. */
+  seatedInUnfinishedSession(studentId: string): Promise<boolean>;
 }

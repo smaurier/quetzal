@@ -44,7 +44,7 @@
           "invalidName": "The first name is required, and the displayed name fits in 32 characters.",
           "invalidExtraTime": "Extra time ranges from 1 to 900%.",
           "full": "A class holds 60 students at most.",
-          "inUse": "An open or running session uses this class. Finish it first.",
+          "inUse": "A session not finished yet uses this class. Finish or delete it first.",
           "generic": "Saving failed. Try again."
         }
       },

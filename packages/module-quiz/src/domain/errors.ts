@@ -189,9 +189,9 @@ export class SeatNotHeldError extends DomainError {
   }
 }
 
-/** Relecture du 17/12 : pas de suppression pendant qu'une séance ouverte ou en cours s'en sert. */
+/** Relecture du 17/12 : pas de suppression tant qu'une séance non terminée s'en sert, brouillon compris. */
 export class RosterInUseError extends DomainError {
   constructor(target: string) {
-    super(`Une séance ouverte ou en cours se sert de ${target} : la terminer d'abord`);
+    super(`Une séance non terminée se sert de ${target} : la terminer ou la supprimer d'abord`);
   }
 }

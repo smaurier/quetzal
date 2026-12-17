@@ -44,7 +44,7 @@
           "invalidName": "El nombre es obligatorio y el nombre mostrado cabe en 32 caracteres.",
           "invalidExtraTime": "El tiempo adicional va de 1 a 900 %.",
           "full": "Una clase tiene 60 alumnos como máximo.",
-          "inUse": "Una sesión abierta o en curso usa esta clase. Termínala primero.",
+          "inUse": "Una sesión aún no terminada usa esta clase. Termínala o elimínala primero.",
           "generic": "No se pudo guardar. Inténtalo de nuevo."
         }
       },
