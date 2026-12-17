@@ -242,3 +242,13 @@ describe('adresseDEntree', () => {
     );
   });
 });
+
+describe('adresseDEntree, séance liée à une classe', () => {
+  /** Spec liste de classe, L6 : l'indice épargne à l'élève un champ « ton nom » inutile. */
+  it('porte roster=1 pour une séance liée, et seulement elle', () => {
+    const linked = adresseDEntree({ origin: 'https://q.test', sessionId: 's1', tenantId: 't-1', withRoster: true });
+    const plain = adresseDEntree({ origin: 'https://q.test', sessionId: 's1', tenantId: 't-1', withRoster: false });
+    expect(new URL(linked ?? '').searchParams.get('roster')).toBe('1');
+    expect(new URL(plain ?? '').searchParams.has('roster')).toBe(false);
+  });
+});

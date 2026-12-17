@@ -6,6 +6,9 @@ import {
   messageDeSaisie,
   peutRepondre,
   phaseEleve,
+  claimRefusalKey,
+  mustPickName,
+  rosterHint,
 } from './eleve.js';
 import type { EtatQuiz, FermetureVue, FinVue, QuestionEnCours, SessionVue } from './quiz-socket-state.js';
 
@@ -194,5 +197,39 @@ describe('messageDeSaisie', () => {
   it('n envoie rien pour une saisie vide ou faite d espaces', () => {
     expect(messageDeSaisie(question({ answerMode: 'saisie' }), '')).toBeNull();
     expect(messageDeSaisie(question({ answerMode: 'saisie' }), '   ')).toBeNull();
+  });
+});
+
+describe('le choix du nom, dans une séance liée', () => {
+  const roster = [{ studentId: 'student-lucas', display: 'Lucas M.', taken: false }];
+  const base = {
+    session: { id: 's1', status: 'ouverte', mode: 'controle', joinCode: 'ABCD1234', questionCount: 2, participants: [], roster },
+    participantId: null,
+    released: false,
+  } as const;
+
+  it('fait choisir son nom à un appareil sans place dans une séance liée', () => {
+    expect(mustPickName(base)).toBe(true);
+  });
+
+  it('ne le fait pas choisir une fois assis, ni dans une séance sans classe, ni une fois libéré', () => {
+    expect(mustPickName({ ...base, participantId: 'participant-lucas' })).toBe(false);
+    expect(mustPickName({ ...base, session: { ...base.session, roster: null } })).toBe(false);
+    expect(mustPickName({ ...base, released: true })).toBe(false);
+    expect(mustPickName({ ...base, session: null })).toBe(false);
+  });
+
+  it('traduit chaque refus du domaine, jamais par son nom de classe', () => {
+    expect(claimRefusalKey('StudentAlreadyHeldError')).toBe('claim.taken');
+    expect(claimRefusalKey('GuestAlreadySeatedError')).toBe('claim.alreadySeated');
+    expect(claimRefusalKey('StudentNotInRosterError')).toBe('claim.unknown');
+    expect(claimRefusalKey('SessionClosedToJoinError')).toBe('error.notOpen');
+    expect(claimRefusalKey('InternalError')).toBe('claim.failed');
+  });
+
+  it('lit dans le lien du QR qu une séance est liée à une classe', () => {
+    expect(rosterHint('?tenantId=t-1&roster=1')).toBe(true);
+    expect(rosterHint('?tenantId=t-1')).toBe(false);
+    expect(rosterHint('')).toBe(false);
   });
 });
