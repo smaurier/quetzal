@@ -8,6 +8,7 @@ import {
   InvalidQuestionShapeError,
   JoinCodeAlreadyUsedError,
   ParticipantIndexTakenError,
+  GuestAlreadySeatedError,
   ParticipantNotFoundError,
   SessionNotFoundError,
   StudentAlreadyHeldError,
@@ -432,6 +433,7 @@ export class PrismaSessionRepository implements SessionRepository {
       return lireParticipant(ligne);
     } catch (err) {
       if (violeLUnicite(err, 'sessionId', 'studentId')) throw new StudentAlreadyHeldError(input.studentId);
+      if (violeLUnicite(err, 'sessionId', 'holderGuestId')) throw new GuestAlreadySeatedError(input.studentId);
       if (violeLUnicite(err, 'sessionId', 'participantIndex')) throw new ParticipantIndexTakenError(input.participantIndex);
       throw err;
     }
@@ -442,10 +444,16 @@ export class PrismaSessionRepository implements SessionRepository {
    * lets one `holderGuestId: null` match. The member follows, for `findParticipantByGuest`.
    */
   async takeStudentSeat(input: { participantId: string; guestId: string; displayName: string }): Promise<boolean> {
-    const { count } = await this.prisma.quiz_Participant.updateMany({
-      where: { id: input.participantId, holderGuestId: null, studentId: { not: null } },
-      data: { holderGuestId: input.guestId },
-    });
+    let count: number;
+    try {
+      ({ count } = await this.prisma.quiz_Participant.updateMany({
+        where: { id: input.participantId, holderGuestId: null, studentId: { not: null } },
+        data: { holderGuestId: input.guestId },
+      }));
+    } catch (err) {
+      if (violeLUnicite(err, 'sessionId', 'holderGuestId')) throw new GuestAlreadySeatedError(input.participantId);
+      throw err;
+    }
     if (count === 0) return false;
     await this.prisma.quiz_Member.create({
       data: { id: newId(), participantId: input.participantId, guestId: input.guestId, displayName: input.displayName },
@@ -454,15 +462,20 @@ export class PrismaSessionRepository implements SessionRepository {
   }
 
   /**
-   * The holder is emptied BEFORE the members go: should the second write fail, the old device is
-   * already no longer the holder, and `JoinSessionUseCase.enter`, which reads the holder, keeps it out.
+   * ⛔ Conditional on the holder that was read: a stale release (a double click) matches nothing once
+   * the name changed hands. Only that holder's member goes, never the new device's. The holder is
+   * emptied BEFORE: should the second write fail, `JoinSessionUseCase.enter` already keeps it out.
    */
-  async releaseStudentSeat(input: { participantId: string }): Promise<void> {
-    await this.prisma.quiz_Participant.updateMany({
-      where: { id: input.participantId, studentId: { not: null } },
+  async releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean> {
+    const { count } = await this.prisma.quiz_Participant.updateMany({
+      where: { id: input.participantId, holderGuestId: input.holderGuestId, studentId: { not: null } },
       data: { holderGuestId: null },
     });
-    await this.prisma.quiz_Member.deleteMany({ where: { participantId: input.participantId } });
+    if (count === 0) return false;
+    await this.prisma.quiz_Member.deleteMany({
+      where: { participantId: input.participantId, guestId: input.holderGuestId },
+    });
+    return true;
   }
 
   /** Le membre hérite le `tenantId` par l'extension de cloisonnement (premier niveau). */

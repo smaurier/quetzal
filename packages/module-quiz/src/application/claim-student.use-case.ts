@@ -73,14 +73,19 @@ export class ClaimStudentUseCase {
     if (!peutRejoindre(session.status)) throw new SessionClosedToJoinError(session.status);
 
     if (decision.kind === 'take') {
-      const taken = await this.sessions.takeStudentSeat({
-        participantId: decision.participantId,
-        guestId: input.guestId,
-        displayName: student.display,
-      });
-      return taken
-        ? placed(session, decision.participantId, true)
-        : { kind: 'lost-race', error: new StudentAlreadyHeldError(input.studentId) };
+      try {
+        const taken = await this.sessions.takeStudentSeat({
+          participantId: decision.participantId,
+          guestId: input.guestId,
+          displayName: student.display,
+        });
+        return taken
+          ? placed(session, decision.participantId, true)
+          : { kind: 'lost-race', error: new StudentAlreadyHeldError(input.studentId) };
+      } catch (err) {
+        if (err instanceof GuestAlreadySeatedError) return { kind: 'lost-race', error: err };
+        throw err;
+      }
     }
 
     const participantIndex = session.participants.reduce((highest, p) => Math.max(highest, p.participantIndex), 0) + 1;
@@ -94,7 +99,8 @@ export class ClaimStudentUseCase {
       });
       return { kind: 'placed', place: { participantId: participant.id, participantIndex, retour: false } };
     } catch (err) {
-      if (err instanceof ParticipantIndexTakenError || err instanceof StudentAlreadyHeldError) {
+      // GuestAlreadySeatedError too: the seat this device holds may be this very student, from a double tap.
+      if (err instanceof ParticipantIndexTakenError || err instanceof StudentAlreadyHeldError || err instanceof GuestAlreadySeatedError) {
         return { kind: 'lost-race', error: err };
       }
       throw err;

@@ -18,7 +18,10 @@ export class ReleaseStudentUseCase {
     const seat = session.seats.find((candidate) => candidate.studentId === input.studentId);
     if (seat === undefined || seat.holderGuestId === null) return null;
 
-    await this.sessions.releaseStudentSeat({ participantId: seat.participantId });
-    return { participantId: seat.participantId };
+    const released = await this.sessions.releaseStudentSeat({
+      participantId: seat.participantId,
+      holderGuestId: seat.holderGuestId,
+    });
+    return released ? { participantId: seat.participantId } : null;
   }
 }

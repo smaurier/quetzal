@@ -11,6 +11,7 @@ import type { SessionStatus } from '../../domain/session-status.js';
 import {
   JoinCodeAlreadyUsedError,
   ParticipantIndexTakenError,
+  GuestAlreadySeatedError,
   ParticipantNotFoundError,
   SessionNotFoundError,
   StudentAlreadyHeldError,
@@ -425,7 +426,7 @@ export class FakeSessionRepository implements SessionRepository {
     }
   }
 
-  /** Holds both unique keys like the database: `(sessionId, participantIndex)` and `(sessionId, studentId)`. */
+  /** Holds the unique keys like the database: index, student and holder, each once per session. */
   async seatStudent(input: {
     sessionId: string;
     participantIndex: number;
@@ -436,6 +437,9 @@ export class FakeSessionRepository implements SessionRepository {
     const existing = this.sessions.get(input.sessionId);
     if (existing?.seats.some((seat) => seat.studentId === input.studentId) === true) {
       throw new StudentAlreadyHeldError(input.studentId);
+    }
+    if (existing?.seats.some((seat) => seat.holderGuestId === input.guestId) === true) {
+      throw new GuestAlreadySeatedError(input.studentId);
     }
     const participant = await this.ajouterParticipant(input);
     const seat: StudentSeat = { participantId: participant.id, studentId: input.studentId, holderGuestId: input.guestId };
@@ -448,16 +452,21 @@ export class FakeSessionRepository implements SessionRepository {
     if (session === undefined) return false;
     const seat = session.seats.find((candidate) => candidate.participantId === input.participantId);
     if (seat === undefined || seat.holderGuestId !== null) return false;
+    if (session.seats.some((candidate) => candidate.holderGuestId === input.guestId)) {
+      throw new GuestAlreadySeatedError(seat.studentId);
+    }
     this.setHolder(session.id, input.participantId, input.guestId);
     this.membres.set(input.participantId, new Map([[input.guestId, input.displayName]]));
     return true;
   }
 
-  async releaseStudentSeat(input: { participantId: string }): Promise<void> {
+  async releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean> {
     const session = this.sessionOfSeat(input.participantId);
-    if (session === undefined) return;
+    const seat = session?.seats.find((candidate) => candidate.participantId === input.participantId);
+    if (session === undefined || seat?.holderGuestId !== input.holderGuestId) return false;
     this.setHolder(session.id, input.participantId, null);
-    this.membres.set(input.participantId, new Map());
+    this.membres.get(input.participantId)?.delete(input.holderGuestId);
+    return true;
   }
 
   private sessionOfSeat(participantId: string): Session | undefined {

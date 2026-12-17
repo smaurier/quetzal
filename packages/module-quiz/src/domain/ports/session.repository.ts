@@ -132,7 +132,8 @@ export interface SessionRepository {
 
   /**
    * Creates the student's participant with its holder and first member, in one write. Throws
-   * `ParticipantIndexTakenError` or `StudentAlreadyHeldError` when a concurrent claim got there first.
+   * `ParticipantIndexTakenError` or `StudentAlreadyHeldError` when a concurrent claim got there first,
+   * and `GuestAlreadySeatedError` when the device already holds a name in the session.
    */
   seatStudent(input: {
     sessionId: string;
@@ -141,10 +142,16 @@ export interface SessionRepository {
     guestId: string;
     displayName: string;
   }): Promise<Participant>;
-  /** Conditional write: `false` when another device took the released name first. */
+  /**
+   * Conditional write: `false` when another device took the released name first. Throws
+   * `GuestAlreadySeatedError` when the device already holds a name in the session.
+   */
   takeStudentSeat(input: { participantId: string; guestId: string; displayName: string }): Promise<boolean>;
-  /** Empties the holder and removes its members; the participant and its answers stay. */
-  releaseStudentSeat(input: { participantId: string }): Promise<void>;
+  /**
+   * Conditional on the holder that was read: `false` when the name changed hands since, so a stale
+   * release never evicts the device that took it back. The participant and its answers stay.
+   */
+  releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean>;
 
   /**
    * Écrit la réponse ET ajoute `answer.points` au score, en une seule écriture.

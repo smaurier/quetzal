@@ -205,6 +205,10 @@ model Quiz_Participant {
   @@unique([sessionId, participantIndex, tenantId])
   /// Un élève, une place par séance.
   @@unique([sessionId, studentId, tenantId])
+  /// Un appareil, un nom par séance (relecture du 17/12 : la règle ne vivait que dans une lecture,
+  /// et deux `claim` simultanés la passaient). Les NULL restent distincts : un nom libéré n'en gêne
+  /// aucun autre.
+  @@unique([sessionId, holderGuestId, tenantId])
   @@index([tenantId, sessionId])
 }
 

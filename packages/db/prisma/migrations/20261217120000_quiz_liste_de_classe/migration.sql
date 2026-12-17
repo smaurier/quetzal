@@ -53,6 +53,9 @@ CREATE UNIQUE INDEX "Quiz_Student_rosterId_nameKey_tenantId_key" ON "Quiz_Studen
 -- CreateIndex
 CREATE UNIQUE INDEX "Quiz_Participant_sessionId_studentId_tenantId_key" ON "Quiz_Participant"("sessionId", "studentId", "tenantId");
 
+-- CreateIndex
+CREATE UNIQUE INDEX "Quiz_Participant_sessionId_holderGuestId_tenantId_key" ON "Quiz_Participant"("sessionId", "holderGuestId", "tenantId");
+
 -- AddForeignKey
 -- ⛔ SET NULL ("rosterId") et non SET NULL tout court : sur les deux colonnes de
 -- la clé, la base viderait aussi "tenantId", NOT NULL, et supprimer une classe
