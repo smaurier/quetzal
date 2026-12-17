@@ -130,4 +130,18 @@ describe('QuizGateway (intégration)', () => {
     ana.close();
     beto.close();
   });
+
+  /** Relecture du 17/12 : la coupure n'était prouvée que sur un faux serveur. Ici, un vrai client dans sa sous-salle. */
+  it('prévient puis coupe, sur un vrai serveur, l appareil dont le nom est libéré', async () => {
+    const ana = connecter('jeton-ana');
+    const etatAna = await new Promise<Etat>((resolve) => ana.once('state', resolve));
+    const released = new Promise<void>((resolve) => ana.once('seat-released', () => resolve()));
+    const disconnected = new Promise<string>((resolve) => ana.once('disconnect', resolve));
+
+    app.get(QuizBroadcaster).studentReleased('session-1', etatAna.participantId);
+
+    await released;
+    expect(await disconnected).toBe('io server disconnect');
+    ana.close();
+  });
 });
