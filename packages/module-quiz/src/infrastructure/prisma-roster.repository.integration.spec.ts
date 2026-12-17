@@ -203,11 +203,11 @@ describe('PrismaRosterRepository (intégration)', () => {
       await seat(await sessionOn(live.id, ownerId, 'en-cours'), lucas.id, 1);
       await seat(await sessionOn(past.id, ownerId, 'terminee'), zoe.id, 1);
 
-      const draft = await repo.create({ name: 'Seconde D', createdBy: ownerId });
-      await sessionOn(draft.id, ownerId, 'brouillon');
+      const draftRoster = await repo.create({ name: 'Seconde D', createdBy: ownerId });
+      await sessionOn(draftRoster.id, ownerId, 'brouillon');
 
       expect(await repo.inUnfinishedSession(live.id)).toBe(true);
-      expect(await repo.inUnfinishedSession(draft.id)).toBe(true);
+      expect(await repo.inUnfinishedSession(draftRoster.id)).toBe(true);
       expect(await repo.inUnfinishedSession(past.id)).toBe(false);
       expect(await repo.seatedInUnfinishedSession(lucas.id)).toBe(true);
       expect(await repo.seatedInUnfinishedSession(lea.id)).toBe(false);
