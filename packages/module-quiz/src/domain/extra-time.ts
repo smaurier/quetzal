@@ -1,16 +1,13 @@
 import { InvalidExtraTimeError } from './errors.js';
+import {
+  CUSTOM_EXTRA_TIME_MAX,
+  CUSTOM_EXTRA_TIME_MIN,
+  EXTRA_TIME_KINDS,
+  type ExtraTime,
+  type ExtraTimeKind,
+} from './extra-time-kinds.js';
 
-export const EXTRA_TIME_KINDS = ['none', 'one_third', 'custom'] as const;
-export type ExtraTimeKind = (typeof EXTRA_TIME_KINDS)[number];
-
-export const CUSTOM_EXTRA_TIME_MIN = 1;
-/** Ten times the limit: the range WCAG 2.2.1 asks of an adjustable time limit (spec L4). */
-export const CUSTOM_EXTRA_TIME_MAX = 900;
-
-export type ExtraTime =
-  | { readonly kind: 'none' }
-  | { readonly kind: 'one_third' }
-  | { readonly kind: 'custom'; readonly percent: number };
+export { CUSTOM_EXTRA_TIME_MAX, CUSTOM_EXTRA_TIME_MIN, EXTRA_TIME_KINDS, type ExtraTime, type ExtraTimeKind };
 
 function isExtraTimeKind(value: string): value is ExtraTimeKind {
   return (EXTRA_TIME_KINDS as readonly string[]).includes(value);

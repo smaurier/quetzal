@@ -1,4 +1,4 @@
-import type { ExtraTime, ExtraTimeKind } from '../../domain/extra-time.js';
+import type { ExtraTime, ExtraTimeKind } from '../../domain/extra-time-kinds.js';
 
 export interface StudentForm {
   firstName: string;

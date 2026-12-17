@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { apiClient } from '@quetzal/core/client';
 import { Button, Card, Input, Label } from '@quetzal/ui';
-import { CUSTOM_EXTRA_TIME_MAX, CUSTOM_EXTRA_TIME_MIN, EXTRA_TIME_KINDS, type ExtraTime, type ExtraTimeKind } from '../../domain/extra-time.js';
+import { CUSTOM_EXTRA_TIME_MAX, CUSTOM_EXTRA_TIME_MIN, EXTRA_TIME_KINDS, type ExtraTime, type ExtraTimeKind } from '../../domain/extra-time-kinds.js';
 import { sortStudents } from '../../domain/roster-order.js';
 import { extraTimeDisplay, rosterErrorKey, studentBody, type RosterErrorKey, type StudentForm } from './roster-form.js';
 
