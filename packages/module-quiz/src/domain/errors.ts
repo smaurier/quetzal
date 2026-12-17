@@ -112,3 +112,9 @@ export class InvalidAnswerError extends DomainError {
     super(`Réponse irrecevable : ${raison}`);
   }
 }
+
+export class InvalidStudentNameError extends DomainError {
+  constructor(raison: string) {
+    super(`Nom d'élève invalide : ${raison}`);
+  }
+}
