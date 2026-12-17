@@ -46,4 +46,9 @@ export interface RosterRepository {
   /** Throws `StudentNameTakenError` when another student of the roster has this `nameKey`. */
   updateStudent(studentId: string, draft: StudentDraft): Promise<void>;
   deleteStudent(studentId: string): Promise<void>;
+
+  /** An open or running session uses this roster. */
+  inLiveSession(rosterId: string): Promise<boolean>;
+  /** The student holds a place in an open or running session. */
+  seatedInLiveSession(studentId: string): Promise<boolean>;
 }

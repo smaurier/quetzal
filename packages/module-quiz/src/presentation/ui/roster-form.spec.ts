@@ -40,6 +40,7 @@ describe('rosterErrorKey', () => {
     expect(rosterErrorKey({ error: 'invalid_student_name_error' })).toBe('error.invalidName');
     expect(rosterErrorKey({ error: 'invalid_extra_time_error' })).toBe('error.invalidExtraTime');
     expect(rosterErrorKey({ error: 'roster_full_error' })).toBe('error.full');
+    expect(rosterErrorKey({ error: 'roster_in_use_error' })).toBe('error.inUse');
   });
 
   it('se replie sur un message générique pour tout le reste', () => {

@@ -3,6 +3,7 @@ import {
   InvalidExtraTimeError,
   InvalidStudentNameError,
   RosterFullError,
+  RosterInUseError,
   RosterNotFoundError,
   StudentNameTakenError,
   StudentNotFoundError,
@@ -123,5 +124,37 @@ describe('ManageRosterUseCase', () => {
     await expect(useCase.get({ rosterId })).rejects.toThrow(RosterNotFoundError);
     await expect(useCase.rename({ rosterId, name: 'X' })).rejects.toThrow(RosterNotFoundError);
     await expect(useCase.delete({ rosterId })).rejects.toThrow(RosterNotFoundError);
+  });
+});
+
+/**
+ * Relecture indépendante du 17/12 : supprimer une classe pendant qu'une séance s'en sert laisse les
+ * appareils sans place sur un écran d'attente sans issue ; supprimer un élève assis coupe sa place
+ * sans rien lui dire. Refusé tant que la séance est ouverte ou en cours (complément à L10).
+ */
+describe('ManageRosterUseCase, pendant une séance', () => {
+  const none = { extraTimeKind: 'none', extraTimePercent: null } as const;
+
+  it('refuse de supprimer une classe qu une séance ouverte ou en cours utilise', async () => {
+    const repository = new FakeRosterRepository();
+    const useCase = new ManageRosterUseCase(repository);
+    const rosterId = (await useCase.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
+    repository.liveRosterIds.add(rosterId);
+
+    await expect(useCase.delete({ rosterId })).rejects.toThrow(RosterInUseError);
+    expect(await useCase.get({ rosterId })).toBeDefined();
+  });
+
+  it('refuse de supprimer un élève assis dans une séance ouverte ou en cours, pas un autre', async () => {
+    const repository = new FakeRosterRepository();
+    const useCase = new ManageRosterUseCase(repository);
+    const rosterId = (await useCase.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
+    const lucas = await useCase.addStudent({ rosterId, firstName: 'Lucas', lastName: null, ...none });
+    const lea = await useCase.addStudent({ rosterId, firstName: 'Léa', lastName: null, ...none });
+    repository.liveStudentIds.add(lucas.id);
+
+    await expect(useCase.removeStudent({ rosterId, studentId: lucas.id })).rejects.toThrow(RosterInUseError);
+    await useCase.removeStudent({ rosterId, studentId: lea.id });
+    expect((await useCase.get({ rosterId })).students.map((s) => s.id)).toEqual([lucas.id]);
   });
 });

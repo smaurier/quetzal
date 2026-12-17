@@ -10,6 +10,7 @@ import {
   SessionNotFoundError,
   TimeLimitUnresolvableError,
 } from '../domain/errors.js';
+import { ROSTER_MAX_STUDENTS } from '../domain/roster.js';
 import { ManageSessionUseCase, scoresDesQuestionsFermees } from './manage-session.use-case.js';
 import {
   FakeQuestionBankRepository,
@@ -553,5 +554,20 @@ describe('ManageSessionUseCase, séance liée à une classe', () => {
     const [seat] = (await useCase.vueDeSalle({ sessionId: 'session-1' })).roster ?? [];
 
     expect(Object.keys(seat ?? {}).sort()).toEqual(['display', 'studentId', 'taken']);
+  });
+});
+
+describe('ManageSessionUseCase, plafond d une séance liée', () => {
+  /** Relecture du 17/12 : un élève, un participant (L5). Le plafond est celui d'une classe, quoi que dise la requête. */
+  it('pose le plafond d une classe sur une séance liée, quel que soit le nombre reçu', async () => {
+    const banks = new FakeQuestionBankRepository();
+    banks.add(bankOf(2));
+    const rosters = new FakeRosterRepository();
+    const rosterId = (await rosters.create({ name: 'Seconde B', createdBy: 'u-1' })).id;
+    const useCase = new ManageSessionUseCase(new FakeSessionRepository(), banks, rosters);
+
+    const session = await useCase.create({ ...CREATION, maxParticipants: 5, rosterId });
+
+    expect(session.maxParticipants).toBe(ROSTER_MAX_STUDENTS);
   });
 });

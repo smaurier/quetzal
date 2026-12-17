@@ -31,6 +31,7 @@ import {
   RosterSessionNeedsClaimError,
   SessionWithoutRosterError,
   SeatNotHeldError,
+  RosterInUseError,
 } from './errors';
 
 /**
@@ -71,6 +72,7 @@ describe('erreurs du domaine quiz', () => {
     new RosterSessionNeedsClaimError('s-1'),
     new SessionWithoutRosterError('s-1'),
     new SeatNotHeldError('p-1'),
+    new RosterInUseError('la classe r-1'),
   ];
 
   it('heritent toutes de DomainError', () => {

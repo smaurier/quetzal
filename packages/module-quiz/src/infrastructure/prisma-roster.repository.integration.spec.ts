@@ -30,10 +30,10 @@ function draft(firstName: string, lastName: string | null, extraTime: StudentDra
   return { firstName: name.firstName, lastName: name.lastName, nameKey: name.key, extraTime };
 }
 
-async function sessionOn(rosterId: string, ownerId: string): Promise<string> {
+async function sessionOn(rosterId: string, ownerId: string, status = 'ouverte'): Promise<string> {
   const id = newId();
   await raw().quiz_Session.create({
-    data: { id, rosterId, mode: 'controle', status: 'ouverte', maxParticipants: 60, joinCode: id.slice(-8), createdBy: ownerId },
+    data: { id, rosterId, mode: 'controle', status, maxParticipants: 60, joinCode: id.slice(-8), createdBy: ownerId },
   });
   return id;
 }
@@ -187,5 +187,26 @@ describe('PrismaRosterRepository (intégration)', () => {
 
     const untouched = await inTenant(a.tenantId, a.ownerId, () => repo.findById(rosterA.id));
     expect(untouched?.students).toHaveLength(1);
+  });
+
+  it('dit si une séance ouverte ou en cours se sert d une classe ou d un élève, jamais une séance terminée', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    const repo = new PrismaRosterRepository();
+
+    await inTenant(tenantId, ownerId, async () => {
+      const live = await repo.create({ name: 'Seconde B', createdBy: ownerId });
+      const past = await repo.create({ name: 'Seconde C', createdBy: ownerId });
+      const lucas = await repo.addStudent(live.id, draft('Lucas', null));
+      const lea = await repo.addStudent(live.id, draft('Léa', null));
+      const zoe = await repo.addStudent(past.id, draft('Zoé', null));
+      await seat(await sessionOn(live.id, ownerId, 'en-cours'), lucas.id, 1);
+      await seat(await sessionOn(past.id, ownerId, 'terminee'), zoe.id, 1);
+
+      expect(await repo.inLiveSession(live.id)).toBe(true);
+      expect(await repo.inLiveSession(past.id)).toBe(false);
+      expect(await repo.seatedInLiveSession(lucas.id)).toBe(true);
+      expect(await repo.seatedInLiveSession(lea.id)).toBe(false);
+      expect(await repo.seatedInLiveSession(zoe.id)).toBe(false);
+    });
   });
 });

@@ -13,6 +13,7 @@ import { RosterController } from './roster.controller.js';
 describe('RosterController, par HTTP', () => {
   let app: INestApplication;
   let base: string;
+  let repository: FakeRosterRepository;
 
   beforeAll(async () => {
     await import('@nestjs/platform-express');
@@ -21,7 +22,7 @@ describe('RosterController, par HTTP', () => {
   beforeEach(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [RosterController],
-      providers: [{ provide: ManageRosterUseCase, useValue: new ManageRosterUseCase(new FakeRosterRepository()) }],
+      providers: [{ provide: ManageRosterUseCase, useValue: new ManageRosterUseCase((repository = new FakeRosterRepository())) }],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.use((_req: unknown, _res: unknown, next: () => void) => {
@@ -129,5 +130,14 @@ describe('RosterController, par HTTP', () => {
 
   it('répond 400 à une classe sans nom', async () => {
     expect((await call('POST', '', { name: '   ' })).status).toBe(400);
+  });
+
+  it('répond 409 roster_in_use_error à la suppression d une classe qu une séance en cours utilise', async () => {
+    const rosterId = await aRoster();
+    repository.liveRosterIds.add(rosterId);
+
+    const r = await call('DELETE', `/${rosterId}`);
+
+    expect([r.status, r.body.error]).toEqual([409, 'roster_in_use_error']);
   });
 });
