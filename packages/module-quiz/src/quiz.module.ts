@@ -5,6 +5,7 @@ import { AnswerQuestionUseCase } from './application/answer-question.use-case.js
 import { FinishSessionUseCase } from './application/finish-session.use-case.js';
 import { ManageBankUseCase } from './application/manage-bank.use-case.js';
 import { JoinSessionUseCase } from './application/join-session.use-case.js';
+import { ManageRosterUseCase } from './application/manage-roster.use-case.js';
 import { ManageSessionUseCase } from './application/manage-session.use-case.js';
 import { RunQuestionUseCase, type Horloge } from './application/run-question.use-case.js';
 import { SessionReportUseCase } from './application/session-report.use-case.js';
@@ -18,6 +19,7 @@ import { BankController } from './presentation/bank.controller.js';
 import { QuizImageController, QUIZ_IMAGE_STORE } from './presentation/image.controller.js';
 import { QuizBroadcaster } from './presentation/quiz.broadcaster.js';
 import { QuizGateway } from './presentation/quiz.gateway.js';
+import { RosterController } from './presentation/roster.controller.js';
 import { SessionController } from './presentation/session.controller.js';
 
 const BANKS = 'QuizQuestionBankRepository';
@@ -28,7 +30,7 @@ const HORLOGE = 'QuizHorloge';
 const horlogeMurale: Horloge = () => Date.now();
 
 @Module({
-  controllers: [BankController, QuizImageController, SessionController],
+  controllers: [BankController, QuizImageController, SessionController, RosterController],
   providers: [
     { provide: BANKS, useClass: PrismaQuestionBankRepository },
     { provide: QUIZ_SESSIONS, useClass: PrismaSessionRepository },
@@ -41,6 +43,11 @@ const horlogeMurale: Horloge = () => Date.now();
       provide: ManageBankUseCase,
       useFactory: (banks: QuestionBankRepository) => new ManageBankUseCase(banks),
       inject: [BANKS],
+    },
+    {
+      provide: ManageRosterUseCase,
+      useFactory: (rosters: RosterRepository) => new ManageRosterUseCase(rosters),
+      inject: [ROSTERS],
     },
     {
       provide: ManageSessionUseCase,
