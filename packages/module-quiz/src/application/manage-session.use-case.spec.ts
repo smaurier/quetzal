@@ -5,6 +5,7 @@ import {
   InvalidSessionTransitionError,
   JoinCodeAlreadyUsedError,
   ParticipantNotFoundError,
+  RosterNotFoundError,
   SessionBankDeletedError,
   SessionNotFoundError,
   TimeLimitUnresolvableError,
@@ -18,6 +19,7 @@ import {
   questionOf,
   sessionOf,
 } from './testing/fake-repositories.js';
+import { FakeRosterRepository } from './testing/fake-roster-repository.js';
 
 type NouvelleSeance = Parameters<FakeSessionRepository['create']>[0];
 
@@ -64,7 +66,7 @@ const CREATION = {
 function build() {
   const banks = new FakeQuestionBankRepository();
   const sessions = new FakeSessionRepository();
-  const useCase = new ManageSessionUseCase(sessions, banks);
+  const useCase = new ManageSessionUseCase(sessions, banks, new FakeRosterRepository());
   return { banks, sessions, useCase };
 }
 
@@ -119,7 +121,7 @@ describe('ManageSessionUseCase, collision du code d entree', () => {
     const banks = new FakeQuestionBankRepository();
     banks.add(bankOf(1));
     const sessions = new SessionsQuiPerdentLaCourse();
-    const useCase = new ManageSessionUseCase(sessions, banks);
+    const useCase = new ManageSessionUseCase(sessions, banks, new FakeRosterRepository());
 
     const session = await useCase.create(CREATION);
 
@@ -132,7 +134,7 @@ describe('ManageSessionUseCase, collision du code d entree', () => {
     const banks = new FakeQuestionBankRepository();
     banks.add(bankOf(1));
     const sessions = new SessionsEnPanne();
-    const useCase = new ManageSessionUseCase(sessions, banks);
+    const useCase = new ManageSessionUseCase(sessions, banks, new FakeRosterRepository());
 
     await expect(useCase.create(CREATION)).rejects.toBe(sessions.panne);
     expect(sessions.appels).toBe(1);
@@ -143,7 +145,7 @@ describe('ManageSessionUseCase, collision du code d entree', () => {
     const banks = new FakeQuestionBankRepository();
     banks.add(bankOf(1));
     const sessions = new SessionsToujoursPrises();
-    const useCase = new ManageSessionUseCase(sessions, banks);
+    const useCase = new ManageSessionUseCase(sessions, banks, new FakeRosterRepository());
 
     const echec = useCase.create(CREATION);
 
@@ -468,7 +470,7 @@ describe('ManageSessionUseCase, vue de salle', () => {
     pose(fermee.id, 500);
     pose(ouverte.id, 1200);
 
-    const vue = await new ManageSessionUseCase(sessions, new FakeQuestionBankRepository())
+    const vue = await new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository())
       .vueDeSalle({ sessionId: 'session-1' });
 
     expect(vue.session.id).toBe('session-1');
@@ -477,7 +479,79 @@ describe('ManageSessionUseCase, vue de salle', () => {
   });
 
   it('leve SessionNotFoundError sur une seance introuvable', async () => {
-    const usecase = new ManageSessionUseCase(new FakeSessionRepository(), new FakeQuestionBankRepository());
+    const usecase = new ManageSessionUseCase(new FakeSessionRepository(), new FakeQuestionBankRepository(), new FakeRosterRepository());
     await expect(usecase.vueDeSalle({ sessionId: 'ailleurs' })).rejects.toThrow(SessionNotFoundError);
+  });
+});
+
+describe('ManageSessionUseCase, séance liée à une classe', () => {
+  const none = { kind: 'none' } as const;
+
+  async function withRoster() {
+    const banks = new FakeQuestionBankRepository();
+    banks.add(bankOf(2));
+    const sessions = new FakeSessionRepository();
+    const rosters = new FakeRosterRepository();
+    const rosterId = (await rosters.create({ name: 'Seconde B', createdBy: 'u-1' })).id;
+    return { sessions, rosters, rosterId, useCase: new ManageSessionUseCase(sessions, banks, rosters) };
+  }
+
+  it('crée une séance liée à une classe', async () => {
+    const { useCase, rosterId } = await withRoster();
+    expect((await useCase.create({ ...CREATION, rosterId })).rosterId).toBe(rosterId);
+  });
+
+  it('crée une séance sans classe quand on n en donne pas', async () => {
+    const { useCase } = await withRoster();
+    expect((await useCase.create({ ...CREATION })).rosterId).toBeNull();
+  });
+
+  it('refuse une classe inconnue', async () => {
+    const { useCase } = await withRoster();
+    await expect(useCase.create({ ...CREATION, rosterId: 'roster-unknown' })).rejects.toThrow(RosterNotFoundError);
+  });
+
+  it('ne donne aucune classe à la salle d une séance sans classe', async () => {
+    const { sessions, useCase } = await withRoster();
+    sessions.add(sessionOf({ id: 'session-1' }));
+    expect((await useCase.vueDeSalle({ sessionId: 'session-1' })).roster).toBeNull();
+  });
+
+  it('donne à la salle chaque élève de la classe, son nom, et s il est pris', async () => {
+    const { sessions, rosters, rosterId, useCase } = await withRoster();
+    const lucas = await rosters.addStudent(rosterId, { firstName: 'Lucas', lastName: 'M.', nameKey: 'lucas m.', extraTime: none });
+    const lea = await rosters.addStudent(rosterId, { firstName: 'Léa', lastName: null, nameKey: 'lea', extraTime: none });
+    const zoe = await rosters.addStudent(rosterId, { firstName: 'Zoé', lastName: null, nameKey: 'zoe', extraTime: none });
+    sessions.add(sessionOf({
+      id: 'session-1',
+      rosterId,
+      participants: [
+        { id: 'p-lucas', participantIndex: 1, name: null, score: 0, joinedAt: new Date(0), memberNames: ['Lucas M.'] },
+        { id: 'p-lea', participantIndex: 2, name: null, score: 0, joinedAt: new Date(0), memberNames: [] },
+      ],
+      seats: [
+        { participantId: 'p-lucas', studentId: lucas.id, holderGuestId: 'g-1' },
+        { participantId: 'p-lea', studentId: lea.id, holderGuestId: null },
+      ],
+    }));
+
+    const vue = await useCase.vueDeSalle({ sessionId: 'session-1' });
+
+    expect(vue.roster).toHaveLength(3);
+    expect(vue.roster).toEqual(expect.arrayContaining([
+      { studentId: lucas.id, display: 'Lucas M.', taken: true },
+      { studentId: lea.id, display: 'Léa', taken: false },
+      { studentId: zoe.id, display: 'Zoé', taken: false },
+    ]));
+  });
+
+  it('ne donne à la salle que le nom d un élève, jamais son aménagement', async () => {
+    const { sessions, rosters, rosterId, useCase } = await withRoster();
+    await rosters.addStudent(rosterId, { firstName: 'Lucas', lastName: null, nameKey: 'lucas', extraTime: { kind: 'one_third' } });
+    sessions.add(sessionOf({ id: 'session-1', rosterId }));
+
+    const [seat] = (await useCase.vueDeSalle({ sessionId: 'session-1' })).roster ?? [];
+
+    expect(Object.keys(seat ?? {}).sort()).toEqual(['display', 'studentId', 'taken']);
   });
 });

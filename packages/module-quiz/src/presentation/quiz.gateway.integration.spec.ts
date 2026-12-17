@@ -14,6 +14,7 @@ import {
   FakeSessionRepository,
   sessionOf,
 } from '../application/testing/fake-repositories.js';
+import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
 import { clesProfondes } from './testing/doublures-ws.js';
@@ -66,7 +67,7 @@ describe('QuizGateway (intégration)', () => {
     sessions = new FakeSessionRepository();
     sessions.add(sessionOf({ status: 'en-cours' }));
     const horloge = () => Date.now();
-    const manage = new ManageSessionUseCase(sessions, new FakeQuestionBankRepository());
+    const manage = new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository());
 
     const moduleRef = await Test.createTestingModule({
       providers: [

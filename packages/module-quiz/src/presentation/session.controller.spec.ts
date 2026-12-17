@@ -12,6 +12,7 @@ import {
   frozenQuestionOf,
   sessionOf,
 } from '../application/testing/fake-repositories.js';
+import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { rooms } from '@quetzal/core';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { SessionController } from './session.controller.js';
@@ -48,7 +49,7 @@ describe('SessionController, par HTTP', () => {
     sessions = new FakeSessionRepository();
     banques = new FakeQuestionBankRepository();
     const horloge = () => T0;
-    const manage = new ManageSessionUseCase(sessions, banques);
+    const manage = new ManageSessionUseCase(sessions, banques, new FakeRosterRepository());
     const diffuseur = new QuizBroadcaster(manage, new SessionReportUseCase(sessions));
     const serveur = fakeServer({ casse: (event) => emissionsCassees.has(event) });
     diffuseur.attach(serveur.server);
