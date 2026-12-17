@@ -2,6 +2,7 @@
   "module": {
     "quiz": {
       "rosters": {
+        "nameSaved": "Name saved.",
         "title": "Classes",
         "intro": "A class only keeps each student's first name and, if needed, their last name. The initial is enough.",
         "newName": "New class name",
@@ -14,7 +15,7 @@
         "rename": "Class name",
         "saveName": "Save the name",
         "deleteRoster": "Delete the class {name}",
-        "confirmDeleteRoster": "Delete the class {name}, its students and all their results? This cannot be undone.",
+        "confirmDeleteRoster": "Delete the class {name}, its students and {count, plural, =0 {their results} one {their # participation} other {their # participations}}? This cannot be undone.",
         "confirmDelete": "Confirm deletion",
         "cancel": "Cancel",
         "studentsHeading": "Students",
@@ -38,6 +39,7 @@
         "extraTimeShowOneThird": "One third extra",
         "extraTimeShowCustom": "{percent}% extra time",
         "error": {
+          "notFound": "This class does not exist anymore.",
           "nameTaken": "A student in this class already has this name. Add letters of the last name to tell them apart.",
           "invalidName": "The first name is required, and the displayed name fits in 32 characters.",
           "invalidExtraTime": "Extra time ranges from 1 to 900%.",
@@ -86,6 +88,7 @@
         "inenregistrableAucuneReponseAcceptee": "At least one accepted answer is needed"
       },
       "session": {
+        "rosterLoadFailed": "Classes could not be loaded. Reload the page to link a class.",
         "rosterLabel": "Class",
         "rosterNone": "None, each student types their name",
         "rosterHeading": "The class",
@@ -173,6 +176,7 @@
         "secondsLeft": "{count, plural, one {# second left} other {# seconds left}}"
       },
       "play": {
+        "pickNameFirst": "Choose your name from the list first.",
         "enterRoster": "Tap Enter, then choose your name from the list.",
         "pickName": "Who are you?",
         "nameTaken": "{name}, already in the session",

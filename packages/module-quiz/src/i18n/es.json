@@ -2,6 +2,7 @@
   "module": {
     "quiz": {
       "rosters": {
+        "nameSaved": "Nombre guardado.",
         "title": "Clases",
         "intro": "Una clase solo guarda el nombre de cada alumno y, si hace falta, su apellido. Basta con la inicial.",
         "newName": "Nombre de la nueva clase",
@@ -14,7 +15,7 @@
         "rename": "Nombre de la clase",
         "saveName": "Guardar el nombre",
         "deleteRoster": "Eliminar la clase {name}",
-        "confirmDeleteRoster": "¿Eliminar la clase {name}, sus alumnos y todos sus resultados? Es definitivo.",
+        "confirmDeleteRoster": "¿Eliminar la clase {name}, sus alumnos y {count, plural, =0 {sus resultados} one {su # participación} other {sus # participaciones}}? Es definitivo.",
         "confirmDelete": "Confirmar la eliminación",
         "cancel": "Cancelar",
         "studentsHeading": "Alumnos",
@@ -38,6 +39,7 @@
         "extraTimeShowOneThird": "Un tercio más",
         "extraTimeShowCustom": "{percent} % de tiempo adicional",
         "error": {
+          "notFound": "Esta clase ya no existe.",
           "nameTaken": "Un alumno de esta clase ya tiene este nombre. Añade letras del apellido para distinguirlos.",
           "invalidName": "El nombre es obligatorio y el nombre mostrado cabe en 32 caracteres.",
           "invalidExtraTime": "El tiempo adicional va de 1 a 900 %.",
@@ -88,6 +90,7 @@
         "inenregistrableAucuneReponseAcceptee": "Se necesita al menos una respuesta aceptada"
       },
       "session": {
+        "rosterLoadFailed": "No se pudieron cargar las clases. Recarga la página para vincular una clase.",
         "rosterLabel": "Clase",
         "rosterNone": "Ninguna, cada alumno escribe su nombre",
         "rosterHeading": "La clase",
@@ -175,6 +178,7 @@
         "secondsLeft": "{count, plural, one {# segundo restante} other {# segundos restantes}}"
       },
       "play": {
+        "pickNameFirst": "Elige primero tu nombre en la lista.",
         "enterRoster": "Pulsa Entrar y luego elige tu nombre en la lista.",
         "pickName": "¿Quién eres?",
         "nameTaken": "{name}, ya en la sesión",

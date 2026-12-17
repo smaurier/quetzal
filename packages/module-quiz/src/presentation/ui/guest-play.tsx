@@ -247,6 +247,7 @@ function NamePicker({
   const tQuiz = useTranslations('module.quiz');
   const locale = useLocale();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [noChoice, setNoChoice] = useState(false);
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-4 p-3">
@@ -258,6 +259,7 @@ function NamePicker({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
+            setNoChoice(chosen === null);
             if (chosen !== null) onClaim(chosen);
           }}
         >
@@ -271,7 +273,10 @@ function NamePicker({
                   className="h-6 w-6"
                   value={seat.studentId}
                   checked={chosen === seat.studentId}
-                  onChange={() => setChosen(seat.studentId)}
+                  onChange={() => {
+                    setChosen(seat.studentId);
+                    setNoChoice(false);
+                  }}
                   data-testid={`student-${seat.studentId}`}
                 />
                 {seat.taken ? t('nameTaken', { name: seat.display }) : seat.display}
@@ -279,7 +284,10 @@ function NamePicker({
             ))}
           </fieldset>
           {/* Monté vide : une zone insérée avec son texte n'est pas annoncée par tous les lecteurs d'écran. */}
-          <div role="alert">{refusal !== null && <p data-testid="claim-refused">{t(claimRefusalKey(refusal))}</p>}</div>
+          <div role="alert">
+            {noChoice && <p data-testid="claim-no-choice">{t('pickNameFirst')}</p>}
+            {!noChoice && refusal !== null && <p data-testid="claim-refused">{t(claimRefusalKey(refusal))}</p>}
+          </div>
           <Button type="submit" className="h-14 w-full text-lg aria-disabled:opacity-50" aria-disabled={chosen === null} data-testid="claim-name">
             {t('itsMe')}
           </Button>

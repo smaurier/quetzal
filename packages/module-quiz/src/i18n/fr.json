@@ -2,6 +2,7 @@
   "module": {
     "quiz": {
       "rosters": {
+        "nameSaved": "Nom enregistré.",
         "title": "Classes",
         "intro": "Une classe ne garde que le prénom de chaque élève et, si besoin, son nom. L'initiale suffit.",
         "newName": "Nom de la nouvelle classe",
@@ -14,7 +15,7 @@
         "rename": "Nom de la classe",
         "saveName": "Enregistrer le nom",
         "deleteRoster": "Supprimer la classe {name}",
-        "confirmDeleteRoster": "Supprimer la classe {name}, ses élèves et tous leurs résultats ? C'est définitif.",
+        "confirmDeleteRoster": "Supprimer la classe {name}, ses élèves et {count, plural, =0 {leurs résultats} one {leur # participation} other {leurs # participations}} ? C'est définitif.",
         "confirmDelete": "Confirmer la suppression",
         "cancel": "Annuler",
         "studentsHeading": "Élèves",
@@ -38,6 +39,7 @@
         "extraTimeShowOneThird": "Tiers-temps",
         "extraTimeShowCustom": "{percent} % de temps en plus",
         "error": {
+          "notFound": "Cette classe n'existe pas ou plus.",
           "nameTaken": "Un élève de cette classe porte déjà ce nom. Ajoute des lettres du nom pour les distinguer.",
           "invalidName": "Le prénom est obligatoire, et le nom affiché tient en 32 caractères.",
           "invalidExtraTime": "Le temps en plus va de 1 à 900 %.",
@@ -86,6 +88,7 @@
         "inenregistrableAucuneReponseAcceptee": "Il faut au moins une réponse acceptée"
       },
       "session": {
+        "rosterLoadFailed": "Les classes n'ont pas pu être chargées. Recharge la page pour lier une classe.",
         "rosterLabel": "Classe",
         "rosterNone": "Aucune, chaque élève tape son nom",
         "rosterHeading": "La classe",
@@ -173,6 +176,7 @@
         "secondsLeft": "{count, plural, one {# seconde restante} other {# secondes restantes}}"
       },
       "play": {
+        "pickNameFirst": "Choisis d'abord ton nom dans la liste.",
         "enterRoster": "Appuie sur Entrer, puis choisis ton nom dans la liste.",
         "pickName": "Qui es-tu ?",
         "nameTaken": "{name}, déjà dans la séance",

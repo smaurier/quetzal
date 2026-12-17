@@ -18,18 +18,27 @@ export function NouvelleSeanceForm({ deckId }: { deckId: string }) {
   const [defaultTimeLimit, setDefaultTimeLimit] = useState('20');
   const [rosterId, setRosterId] = useState('');
   const [rosters, setRosters] = useState<readonly { id: string; name: string }[]>([]);
+  const [rostersFailed, setRostersFailed] = useState(false);
   const [erreur, setErreur] = useState<CleNouvelleSeance | 'errorGeneric' | null>(null);
   const [enVol, setEnVol] = useState(false);
   // Lu au moment de l'appui, pas à celui du rendu : deux appuis dans le même
   // rendu verraient sinon tous deux `false`.
   const enVolMaintenant = useRef(false);
 
+  // Said out loud on failure: a select with only « none » would let Elda create an unlinked session unknowingly.
   useEffect(() => {
     void (async () => {
-      const res = await apiClient().apiFetch('/api/modules/quiz/rosters');
-      if (!res.ok) return;
-      const body = (await res.json()) as { rosters: { id: string; name: string }[] };
-      setRosters(body.rosters);
+      try {
+        const res = await apiClient().apiFetch('/api/modules/quiz/rosters');
+        if (!res.ok) {
+          setRostersFailed(true);
+          return;
+        }
+        const body = (await res.json()) as { rosters: { id: string; name: string }[] };
+        setRosters(body.rosters);
+      } catch {
+        setRostersFailed(true);
+      }
     })();
   }, []);
 
@@ -106,6 +115,7 @@ export function NouvelleSeanceForm({ deckId }: { deckId: string }) {
             value={rosterId}
             onChange={(event) => setRosterId(event.target.value)}
             data-testid="session-roster"
+            aria-describedby={rostersFailed ? 'quiz-session-roster-failed' : undefined}
           >
             <option value="">{t('rosterNone')}</option>
             {rosters.map((roster) => (
@@ -114,6 +124,11 @@ export function NouvelleSeanceForm({ deckId }: { deckId: string }) {
               </option>
             ))}
           </select>
+          {rostersFailed && (
+            <p id="quiz-session-roster-failed" role="alert" className="text-sm">
+              {t('rosterLoadFailed')}
+            </p>
+          )}
         </div>
 
         {/* Spec liste de classe, L5 : une séance liée se joue en solo, le plafond est celui d'une classe. */}

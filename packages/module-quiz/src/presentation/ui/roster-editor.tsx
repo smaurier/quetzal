@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { apiClient } from '@quetzal/core/client';
 import { Button, Card, Input, Label } from '@quetzal/ui';
@@ -57,7 +57,10 @@ export default function RosterEditor(props: Props) {
   const t = useTranslations('module.quiz.rosters');
   const locale = useLocale();
   const [roster, setRoster] = useState<Roster | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [loadFailure, setLoadFailure] = useState<'error.notFound' | 'error.generic' | null>(null);
+  const [nameSaved, setNameSaved] = useState(false);
+  const confirmRef = useRef<HTMLParagraphElement>(null);
+  const firstNameRef = useRef<HTMLInputElement>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [form, setForm] = useState<StudentForm>(EMPTY_FORM);
   const [editing, setEditing] = useState<StudentEntry | null>(null);
@@ -68,7 +71,7 @@ export default function RosterEditor(props: Props) {
     if (rosterId === undefined) return;
     const res = await apiClient().apiFetch(`/api/modules/quiz/rosters/${rosterId}`);
     if (!res.ok) {
-      setMissing(true);
+      setLoadFailure(res.status === 404 ? 'error.notFound' : 'error.generic');
       return;
     }
     const body = (await res.json()) as Roster;
@@ -79,6 +82,15 @@ export default function RosterEditor(props: Props) {
   useEffect(() => {
     void reload();
   }, [rosterId]);
+
+  // Moved after the gesture, never on load: the repository bans `autoFocus`, not a focus the user asked for.
+  useEffect(() => {
+    if (pending !== null) confirmRef.current?.focus();
+  }, [pending]);
+
+  useEffect(() => {
+    if (editing !== null) firstNameRef.current?.focus();
+  }, [editing]);
 
   async function send(path: string, method: string, body?: unknown): Promise<boolean> {
     const res = await apiClient().apiFetch(path, {
@@ -97,7 +109,11 @@ export default function RosterEditor(props: Props) {
   async function saveName(event: React.FormEvent): Promise<void> {
     event.preventDefault();
     if (rosterId === undefined || nameDraft.trim() === '') return;
-    if (await send(`/api/modules/quiz/rosters/${rosterId}`, 'PATCH', { name: nameDraft })) await reload();
+    setNameSaved(false);
+    if (await send(`/api/modules/quiz/rosters/${rosterId}`, 'PATCH', { name: nameDraft })) {
+      setNameSaved(true);
+      await reload();
+    }
   }
 
   async function submitStudent(event: React.FormEvent): Promise<void> {
@@ -130,7 +146,7 @@ export default function RosterEditor(props: Props) {
     }
   }
 
-  if (missing) return <p role="alert">{t('error.generic')}</p>;
+  if (loadFailure !== null) return <p role="alert">{t(loadFailure)}</p>;
   if (roster === null) return null;
 
   const errorId = 'quiz-roster-error';
@@ -147,6 +163,9 @@ export default function RosterEditor(props: Props) {
           <Input id="quiz-roster-name" value={nameDraft} maxLength={60} onChange={(event) => setNameDraft(event.target.value)} />
         </div>
         <Button type="submit">{t('saveName')}</Button>
+        <p role="status" className="w-full">
+          {nameSaved ? t('nameSaved') : ''}
+        </p>
       </form>
 
       <section aria-labelledby="quiz-roster-students" className="flex flex-col gap-3">
@@ -184,9 +203,12 @@ export default function RosterEditor(props: Props) {
 
       {pending !== null && (
         <section aria-labelledby="quiz-roster-confirm" className="flex flex-col gap-2 rounded border p-4">
-          <p id="quiz-roster-confirm" className="font-semibold">
+          <p id="quiz-roster-confirm" ref={confirmRef} tabIndex={-1} className="font-semibold">
             {pending.kind === 'roster'
-              ? t('confirmDeleteRoster', { name: roster.name })
+              ? t('confirmDeleteRoster', {
+                  name: roster.name,
+                  count: roster.students.reduce((total, student) => total + student.participationCount, 0),
+                })
               : t('confirmDeleteStudent', { name: pending.student.display, count: pending.student.participationCount })}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -209,6 +231,7 @@ export default function RosterEditor(props: Props) {
             <Label htmlFor="quiz-student-first-name">{t('firstName')}</Label>
             <Input
               id="quiz-student-first-name"
+              ref={firstNameRef}
               required
               maxLength={32}
               autoComplete="off"
