@@ -9,8 +9,9 @@ const ROUTES_DE_SEANCE = Object.entries(manifest.permissions).filter(([cle]) =>
   cle.startsWith('http:') && cle.includes('/api/modules/quiz/sessions'));
 
 describe('manifeste du quiz, la seance', () => {
-  it('declare les onze routes de seance', () => {
-    expect(ROUTES_DE_SEANCE).toHaveLength(11);
+  it('declare les douze routes de seance, liberation d un nom comprise', () => {
+    expect(ROUTES_DE_SEANCE).toHaveLength(12);
+    expect(manifest.permissions['http:POST /api/modules/quiz/sessions/:id/students/:studentId/release']).toBeDefined();
   });
 
   /** Piloter la séance est un geste d'animatrice : l'écran est projeté devant la classe. */
@@ -18,10 +19,15 @@ describe('manifeste du quiz, la seance', () => {
     expect([...roles].sort()).toEqual(['creator', 'owner']);
   });
 
-  it('fait de ws:answer le seul message entrant, ouvert aux invites et aux eleves', () => {
+  it('fait de ws:answer et ws:claim les seuls messages entrants', () => {
     const messages = Object.keys(manifest.permissions).filter((cle) => cle.startsWith('ws:'));
-    expect(messages).toEqual(['ws:answer']);
+    expect(messages.sort()).toEqual(['ws:answer', 'ws:claim']);
     expect([...(manifest.permissions['ws:answer'] ?? [])].sort()).toEqual(['guest', 'learner']);
+  });
+
+  /** Spec liste de classe, L6 : seul un invité choisit son nom, un compte n'a pas de place à prendre. */
+  it('reserve ws:claim aux invites', () => {
+    expect(manifest.permissions['ws:claim']).toEqual(['guest']);
   });
 
   it('accepte les invites, jusqu a 60 par seance', () => {
@@ -37,5 +43,19 @@ describe('manifeste du quiz, la seance', () => {
       'quiz.session.finished',
       'quiz.session.started',
     ]);
+  });
+});
+
+const ROSTER_ROUTES = Object.entries(manifest.permissions).filter(([key]) =>
+  key.startsWith('http:') && key.includes('/api/modules/quiz/rosters'));
+
+describe('manifeste du quiz, les classes', () => {
+  it('declare les huit routes des classes', () => {
+    expect(ROSTER_ROUTES).toHaveLength(8);
+  });
+
+  /** Une classe porte les aménagements des élèves : gestes d'enseignante seulement. */
+  it.each(ROSTER_ROUTES)('reserve %s a owner et creator', (_key, roles) => {
+    expect([...roles].sort()).toEqual(['creator', 'owner']);
   });
 });

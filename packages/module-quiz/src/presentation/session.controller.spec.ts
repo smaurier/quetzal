@@ -5,6 +5,7 @@ import { ManageSessionUseCase } from '../application/manage-session.use-case.js'
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
 import { FinishSessionUseCase } from '../application/finish-session.use-case.js';
 import { SessionReportUseCase } from '../application/session-report.use-case.js';
+import { ReleaseStudentUseCase } from '../application/release-student.use-case.js';
 import {
   FakeQuestionBankRepository,
   FakeSessionRepository,
@@ -61,6 +62,7 @@ describe('SessionController, par HTTP', () => {
         { provide: RunQuestionUseCase, useValue: new RunQuestionUseCase(sessions, horloge) },
         { provide: FinishSessionUseCase, useValue: new FinishSessionUseCase(sessions, horloge) },
         { provide: SessionReportUseCase, useValue: new SessionReportUseCase(sessions) },
+        { provide: ReleaseStudentUseCase, useValue: new ReleaseStudentUseCase(sessions) },
         { provide: QuizBroadcaster, useValue: diffuseur },
       ],
     }).compile();

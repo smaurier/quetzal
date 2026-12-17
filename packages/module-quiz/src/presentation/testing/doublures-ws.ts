@@ -1,8 +1,9 @@
 import type { Server, Socket } from 'socket.io';
 
-/** Un serveur socket.io réduit à ce que le diffuseur en utilise : `to(room).emit()`. */
+/** Un serveur socket.io réduit à ce que le diffuseur en utilise : `to(room).emit()` et `in(room).disconnectSockets()`. */
 export function fakeServer(options: { casse?: (event: string) => boolean } = {}) {
   const emis: { room: string; event: string; payload: unknown }[] = [];
+  const disconnectedRooms: string[] = [];
   const server = {
     to: (room: string) => ({
       emit: (event: string, payload: unknown) => {
@@ -10,8 +11,13 @@ export function fakeServer(options: { casse?: (event: string) => boolean } = {})
         if (options.casse?.(event) === true) throw new Error(`emission cassee : ${event}`);
       },
     }),
+    in: (room: string) => ({
+      disconnectSockets: () => {
+        disconnectedRooms.push(room);
+      },
+    }),
   };
-  return { emis, server: server as unknown as Server };
+  return { emis, disconnectedRooms, server: server as unknown as Server };
 }
 
 /** Un socket réduit à ce que la passerelle en lit et en appelle. */
