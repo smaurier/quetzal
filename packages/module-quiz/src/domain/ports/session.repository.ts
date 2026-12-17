@@ -33,10 +33,23 @@ export interface Participant {
   joinedAt: Date;
 }
 
+/**
+ * A student seated in a session linked to a roster. `holderGuestId` is the device holding the name;
+ * `null` means the teacher released it (spec L7).
+ */
+export interface StudentSeat {
+  readonly participantId: string;
+  readonly studentId: string;
+  readonly holderGuestId: string | null;
+}
+
 export interface Session {
   id: string;
   /** `null` : la banque a ete supprimee, la seance reste lisible (tache 6b). */
   deckId: string | null;
+  /** `null`: a session without a roster, where each student types a name. */
+  rosterId: string | null;
+  seats: readonly StudentSeat[];
   mode: SessionMode;
   status: SessionStatus;
   maxParticipants: number;
@@ -71,6 +84,7 @@ export interface SessionRepository {
     guestLocale: string | null;
     joinCode: string;
     createdBy: string;
+    rosterId?: string;
   }): Promise<Session>;
 
   findById(sessionId: string): Promise<Session | null>;
@@ -115,6 +129,22 @@ export interface SessionRepository {
     guestId: string;
   }): Promise<Participant | null>;
   renameParticipant(input: { participantId: string; name: string | null }): Promise<void>;
+
+  /**
+   * Creates the student's participant with its holder and first member, in one write. Throws
+   * `ParticipantIndexTakenError` or `StudentAlreadyHeldError` when a concurrent claim got there first.
+   */
+  seatStudent(input: {
+    sessionId: string;
+    participantIndex: number;
+    studentId: string;
+    guestId: string;
+    displayName: string;
+  }): Promise<Participant>;
+  /** Conditional write: `false` when another device took the released name first. */
+  takeStudentSeat(input: { participantId: string; guestId: string; displayName: string }): Promise<boolean>;
+  /** Empties the holder and removes its members; the participant and its answers stay. */
+  releaseStudentSeat(input: { participantId: string }): Promise<void>;
 
   /**
    * Écrit la réponse ET ajoute `answer.points` au score, en une seule écriture.
