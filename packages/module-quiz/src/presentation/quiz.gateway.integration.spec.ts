@@ -5,6 +5,7 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import type { Namespace, Server as IoServer, ServerOptions, Socket as ServerSocket } from 'socket.io';
 import { io, type Socket as ClientSocket } from 'socket.io-client';
 import { AnswerQuestionUseCase } from '../application/answer-question.use-case.js';
+import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
 import { JoinSessionUseCase } from '../application/join-session.use-case.js';
 import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
@@ -78,6 +79,7 @@ describe('QuizGateway (intégration)', () => {
         { provide: AnswerQuestionUseCase, useValue: new AnswerQuestionUseCase(sessions, horloge) },
         { provide: RunQuestionUseCase, useValue: new RunQuestionUseCase(sessions, horloge) },
         { provide: SessionReportUseCase, useValue: new SessionReportUseCase(sessions) },
+        { provide: ClaimStudentUseCase, useValue: new ClaimStudentUseCase(sessions, new FakeRosterRepository()) },
       ],
     }).compile();
 
