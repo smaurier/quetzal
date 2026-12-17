@@ -26,6 +26,7 @@ function session(partiel: Partial<SessionVue> = {}): SessionVue {
     joinCode: 'ABC123',
     questionCount: 3,
     participants: [],
+    roster: null,
     ...partiel,
   };
 }

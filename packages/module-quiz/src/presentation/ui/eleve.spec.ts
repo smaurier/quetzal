@@ -26,6 +26,7 @@ function session(partiel: Partial<SessionVue> = {}): SessionVue {
     joinCode: 'ABC123',
     questionCount: 3,
     participants: [],
+    roster: null,
     ...partiel,
   };
 }
@@ -57,6 +58,8 @@ function etat(partiel: Partial<EtatQuiz> = {}): EtatQuiz {
     closed: null,
     result: null,
     refusal: null,
+    claimRefusal: null,
+    released: false,
     finished: null,
     error: null,
     ...partiel,
