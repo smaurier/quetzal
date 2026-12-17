@@ -9,6 +9,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { DomainError, logger, rooms } from '@quetzal/core';
+import { SeatNotHeldError } from '../domain/errors.js';
 import type { Server, Socket } from 'socket.io';
 import { AnswerQuestionUseCase } from '../application/answer-question.use-case.js';
 import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
@@ -96,6 +97,10 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
 
       if (data.participantId !== undefined) {
         await client.join(rooms.subgroup('quiz', sessionId, data.participantId));
+        if (state.session.roster !== null && !(await this.stillHolds(sessionId, data))) {
+          this.cutReleasedDevice(client, data);
+          return;
+        }
       }
       await client.join(rooms.session('quiz', sessionId));
 
@@ -129,6 +134,10 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
       const place = await this.claim.execute({ sessionId, guestId, studentId: message.data.studentId });
       data.participantId = place.participantId;
       await client.join(rooms.subgroup('quiz', sessionId, place.participantId));
+      if (!(await this.stillHolds(sessionId, data))) {
+        this.cutReleasedDevice(client, data);
+        return;
+      }
       client.emit('state', await this.stateFor(sessionId, place.participantId));
     } catch (err) {
       if (!(err instanceof DomainError)) logger.error({ err, sessionId }, 'quiz: choix du nom en échec');
@@ -136,6 +145,23 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
       return;
     }
     await this.broadcaster.sessionChanged(sessionId);
+  }
+
+  /**
+   * Spec L7, relecture du 17/12 : une libération qui tombe entre l'écriture du siège et l'entrée
+   * dans la sous-salle ne coupe pas la socket, qui n'y était pas encore. Relu une fois dedans.
+   */
+  private async stillHolds(sessionId: string, data: SocketData): Promise<boolean> {
+    const session = await this.sessions.findOne({ sessionId });
+    const seat = session.seats.find((candidate) => candidate.participantId === data.participantId);
+    return seat?.holderGuestId === data.guestId;
+  }
+
+  /** Dit à ce seul appareil qu'il a perdu son nom : la sous-salle, elle, est désormais au nouvel appareil. */
+  private cutReleasedDevice(client: Socket, data: SocketData): void {
+    delete data.participantId;
+    client.emit('seat-released', {});
+    client.disconnect(true);
   }
 
   /** ⛔ La lecture cloisonnée vient AVANT toute salle : une séance d'un autre locataire lève ici. */
@@ -173,6 +199,10 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
         ...(message.data.value === undefined ? {} : { value: message.data.value }),
       });
     } catch (err) {
+      if (err instanceof SeatNotHeldError) {
+        this.cutReleasedDevice(client, data);
+        return;
+      }
       if (!(err instanceof DomainError)) logger.error({ err, sessionId }, 'quiz: réponse en échec');
       // Un refus d'échéance ou un double appui n'est PAS une panne : l'élève
       // doit le lire, pas voir sa page casser.
