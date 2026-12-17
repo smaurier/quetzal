@@ -8,6 +8,8 @@ export interface SaisieDeSeance {
   mode: SessionMode;
   maxParticipants: string;
   defaultTimeLimit: string;
+  /** `''` : aucune classe, chacun tape son nom. */
+  rosterId?: string;
 }
 
 export type CleNouvelleSeance = 'errorMaxParticipants' | 'errorTimeLimitRequired' | 'errorTimeLimitRange';
@@ -15,7 +17,13 @@ export type CleNouvelleSeance = 'errorMaxParticipants' | 'errorTimeLimitRequired
 export type LectureDeSeance =
   | {
       ok: true;
-      corps: { deckId: string; mode: SessionMode; maxParticipants: number; defaultTimeLimit: number | null };
+      corps: {
+        deckId: string;
+        mode: SessionMode;
+        maxParticipants: number;
+        defaultTimeLimit: number | null;
+        rosterId?: string;
+      };
     }
   | { ok: false; cle: CleNouvelleSeance };
 
@@ -26,7 +34,16 @@ function entier(texte: string): number | null {
 }
 
 export function lireNouvelleSeance(deckId: string, saisie: SaisieDeSeance): LectureDeSeance {
-  const maxParticipants = entier(saisie.maxParticipants);
+  const lecture = lireSansClasse(deckId, saisie);
+  const rosterId = saisie.rosterId?.trim() ?? '';
+  if (!lecture.ok || rosterId === '') return lecture;
+  return { ok: true, corps: { ...lecture.corps, rosterId } };
+}
+
+function lireSansClasse(deckId: string, saisie: SaisieDeSeance): LectureDeSeance {
+  // Spec liste de classe, L5 : un élève, un participant. Le plafond est celui d'une classe.
+  const linked = (saisie.rosterId?.trim() ?? '') !== '';
+  const maxParticipants = linked ? PARTICIPANTS_MAX : entier(saisie.maxParticipants);
   if (maxParticipants === null || maxParticipants < 1 || maxParticipants > PARTICIPANTS_MAX) {
     return { ok: false, cle: 'errorMaxParticipants' };
   }
