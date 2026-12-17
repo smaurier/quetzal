@@ -50,6 +50,29 @@ class SessionsWhereAnIndexIsTakenFirst extends FakeSessionRepository {
   }
 }
 
+/** The same device, tapping twice, seats the same student first: the database reports the device's own seat. */
+class SessionsWhereTheSameDeviceWinsByItsHolder extends FakeSessionRepository {
+  attempts = 0;
+
+  override async seatStudent(input: SeatInput): Promise<Participant> {
+    this.attempts += 1;
+    if (this.attempts === 1) {
+      await super.seatStudent(input);
+      throw new GuestAlreadySeatedError(input.studentId);
+    }
+    return super.seatStudent(input);
+  }
+}
+
+/** The teacher's second release request, read before the name was taken again, lands after it. */
+class SessionsWhereTheNameIsRetakenBeforeTheSecondRelease extends FakeSessionRepository {
+  override async releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean> {
+    await super.releaseStudentSeat(input);
+    await super.takeStudentSeat({ participantId: input.participantId, guestId: 'guest-new-phone', displayName: 'Lucas' });
+    return super.releaseStudentSeat(input);
+  }
+}
+
 /** Another device takes the released name between the read and the conditional write. */
 class SessionsWhereARivalTakesTheReleasedName extends FakeSessionRepository {
   override async takeStudentSeat(input: { participantId: string; guestId: string; displayName: string }): Promise<boolean> {
@@ -170,6 +193,24 @@ describe('ClaimStudentUseCase', () => {
     expect((await sessions.findById('session-1'))?.seats).toHaveLength(1);
   });
 
+  it('rend sa place à l appareil dont le double appui bute sur son propre siège', async () => {
+    const { sessions, claim } = build(new SessionsWhereTheSameDeviceWinsByItsHolder());
+
+    const place = await claim.execute({ sessionId: 'session-1', guestId: 'guest-1', studentId: lucasId });
+
+    expect(place.retour).toBe(true);
+    expect(sessions.attempts).toBe(1);
+  });
+
+  it('refuse, par la base, un second nom à un appareil qui en tient déjà un', async () => {
+    const { sessions, claim } = build(new FakeSessionRepository());
+    await claim.execute({ sessionId: 'session-1', guestId: 'guest-1', studentId: lucasId });
+
+    await expect(sessions.seatStudent({
+      sessionId: 'session-1', participantIndex: 2, studentId: leaId, guestId: 'guest-1', displayName: 'Léa',
+    })).rejects.toThrow(GuestAlreadySeatedError);
+  });
+
   it('réessaie au rang suivant quand un autre élève a pris le rang visé', async () => {
     const { sessions, claim } = build(new SessionsWhereAnIndexIsTakenFirst());
 
@@ -206,6 +247,20 @@ describe('ReleaseStudentUseCase', () => {
     const session = await sessions.findById('session-1');
     expect(session?.participants.map((p) => p.id)).toEqual([place.participantId]);
     expect(session?.seats).toEqual([{ participantId: place.participantId, studentId: lucasId, holderGuestId: null }]);
+  });
+
+  it('ne libère pas un nom repris par un autre appareil entre la lecture et l écriture', async () => {
+    const rosters = new FakeRosterRepository();
+    const rosterId = (await rosters.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
+    const lucasId = (await rosters.addStudent(rosterId, { firstName: 'Lucas', lastName: null, nameKey: 'lucas', extraTime: { kind: 'none' } })).id;
+    const sessions = new SessionsWhereTheNameIsRetakenBeforeTheSecondRelease();
+    sessions.add(sessionOf({ id: 'session-1', rosterId, status: 'en-cours', participants: [], seats: [] }));
+    await new ClaimStudentUseCase(sessions, rosters).execute({ sessionId: 'session-1', guestId: 'guest-old-phone', studentId: lucasId });
+
+    const released = await new ReleaseStudentUseCase(sessions).execute({ sessionId: 'session-1', studentId: lucasId });
+
+    expect(released).toBeNull();
+    expect((await sessions.findById('session-1'))?.seats[0]?.holderGuestId).toBe('guest-new-phone');
   });
 
   it('ne fait rien d un nom que personne ne tient', async () => {

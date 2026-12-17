@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ensureTestPostgres, resetTestDatabase, seedTenant } from '@quetzal/core/testing/index';
 import { tenantStore } from '@quetzal/core';
-import { ParticipantIndexTakenError, StudentAlreadyHeldError } from '../domain/errors.js';
+import { GuestAlreadySeatedError, ParticipantIndexTakenError, StudentAlreadyHeldError } from '../domain/errors.js';
 import type { FrozenQuestion } from '../domain/ports/session.repository.js';
 import { PrismaQuestionBankRepository } from './prisma-question-bank.repository.js';
 import { PrismaRosterRepository } from './prisma-roster.repository.js';
@@ -117,7 +117,7 @@ describe('PrismaSessionRepository, séance liée à une classe (intégration)', 
         optionId: 'o-1', value: null, isCorrect: true, elapsedMs: 900, points: 1,
       });
 
-      await repo.releaseStudentSeat({ participantId: participant.id });
+      await repo.releaseStudentSeat({ participantId: participant.id, holderGuestId: 'guest-1' });
 
       const reread = await repo.findById(session.id);
       expect(reread?.seats).toEqual([{ participantId: participant.id, studentId: lucasId, holderGuestId: null }]);
@@ -137,7 +137,7 @@ describe('PrismaSessionRepository, séance liée à une classe (intégration)', 
       });
       expect(await repo.takeStudentSeat({ participantId: participant.id, guestId: 'guest-new', displayName: 'Lucas M.' })).toBe(false);
 
-      await repo.releaseStudentSeat({ participantId: participant.id });
+      await repo.releaseStudentSeat({ participantId: participant.id, holderGuestId: 'guest-old' });
       expect(await repo.takeStudentSeat({ participantId: participant.id, guestId: 'guest-new', displayName: 'Lucas M.' })).toBe(true);
 
       const reread = await repo.findById(session.id);
@@ -155,7 +155,7 @@ describe('PrismaSessionRepository, séance liée à une classe (intégration)', 
       const participant = await repo.seatStudent({
         sessionId: session.id, participantIndex: 1, studentId: lucasId, guestId: 'guest-old', displayName: 'Lucas M.',
       });
-      await repo.releaseStudentSeat({ participantId: participant.id });
+      await repo.releaseStudentSeat({ participantId: participant.id, holderGuestId: 'guest-old' });
 
       const outcomes = await Promise.all([
         repo.takeStudentSeat({ participantId: participant.id, guestId: 'guest-a', displayName: 'Lucas M.' }),
@@ -164,6 +164,62 @@ describe('PrismaSessionRepository, séance liée à une classe (intégration)', 
 
       expect(outcomes.filter(Boolean)).toHaveLength(1);
       expect((await repo.findById(session.id))?.participants[0]?.memberNames).toEqual(['Lucas M.']);
+    });
+  });
+
+  /** Relecture indépendante du 17/12 : la règle « un appareil, un nom » ne vivait que dans une lecture. */
+  it('refuse par la base qu un appareil tienne deux noms, même en deux écritures simultanées', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, session, lucasId, leaId } = await rosterSession(ownerId);
+
+      const outcomes = await Promise.allSettled([
+        repo.seatStudent({ sessionId: session.id, participantIndex: 1, studentId: lucasId, guestId: 'guest-1', displayName: 'Lucas M.' }),
+        repo.seatStudent({ sessionId: session.id, participantIndex: 2, studentId: leaId, guestId: 'guest-1', displayName: 'Léa' }),
+      ]);
+
+      expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+      const refused = outcomes.find((o) => o.status === 'rejected');
+      expect(refused?.status === 'rejected' && refused.reason).toBeInstanceOf(GuestAlreadySeatedError);
+      expect((await repo.findById(session.id))?.seats.filter((seat) => seat.holderGuestId === 'guest-1')).toHaveLength(1);
+    });
+  });
+
+  it('refuse par la base qu un appareil qui tient un nom en reprenne un second, libéré', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, session, lucasId, leaId } = await rosterSession(ownerId);
+      const lucas = await repo.seatStudent({
+        sessionId: session.id, participantIndex: 1, studentId: lucasId, guestId: 'guest-old', displayName: 'Lucas M.',
+      });
+      await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'guest-old' });
+      await repo.seatStudent({ sessionId: session.id, participantIndex: 2, studentId: leaId, guestId: 'guest-1', displayName: 'Léa' });
+
+      await expect(repo.takeStudentSeat({ participantId: lucas.id, guestId: 'guest-1', displayName: 'Lucas M.' }))
+        .rejects.toThrow(GuestAlreadySeatedError);
+      expect((await repo.findById(session.id))?.seats.find((seat) => seat.participantId === lucas.id)?.holderGuestId).toBeNull();
+    });
+  });
+
+  /** Relecture du 17/12 : un double clic sur « Libérer » ne doit pas évincer l'appareil qui a repris le nom entre-temps. */
+  it('ne laisse pas une libération périmée évincer le nouvel appareil ni effacer son membre', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, session, lucasId } = await rosterSession(ownerId);
+      const lucas = await repo.seatStudent({
+        sessionId: session.id, participantIndex: 1, studentId: lucasId, guestId: 'guest-old', displayName: 'Lucas M.',
+      });
+      expect(await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'guest-old' })).toBe(true);
+      await repo.takeStudentSeat({ participantId: lucas.id, guestId: 'guest-new', displayName: 'Lucas M.' });
+
+      expect(await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'guest-old' })).toBe(false);
+
+      const reread = await repo.findById(session.id);
+      expect(reread?.seats[0]?.holderGuestId).toBe('guest-new');
+      expect(reread?.participants[0]?.memberNames).toEqual(['Lucas M.']);
     });
   });
 });
