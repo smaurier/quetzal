@@ -9,8 +9,10 @@ import { ManageSessionUseCase } from './application/manage-session.use-case.js';
 import { RunQuestionUseCase, type Horloge } from './application/run-question.use-case.js';
 import { SessionReportUseCase } from './application/session-report.use-case.js';
 import type { QuestionBankRepository } from './domain/ports/question-bank.repository.js';
+import type { RosterRepository } from './domain/ports/roster.repository.js';
 import type { SessionRepository } from './domain/ports/session.repository.js';
 import { PrismaQuestionBankRepository } from './infrastructure/prisma-question-bank.repository.js';
+import { PrismaRosterRepository } from './infrastructure/prisma-roster.repository.js';
 import { PrismaSessionRepository } from './infrastructure/prisma-session.repository.js';
 import { BankController } from './presentation/bank.controller.js';
 import { QuizImageController, QUIZ_IMAGE_STORE } from './presentation/image.controller.js';
@@ -19,6 +21,7 @@ import { QuizGateway } from './presentation/quiz.gateway.js';
 import { SessionController } from './presentation/session.controller.js';
 
 const BANKS = 'QuizQuestionBankRepository';
+const ROSTERS = 'QuizRosterRepository';
 export const QUIZ_SESSIONS = 'QuizSessionRepository';
 const HORLOGE = 'QuizHorloge';
 
@@ -29,6 +32,7 @@ const horlogeMurale: Horloge = () => Date.now();
   providers: [
     { provide: BANKS, useClass: PrismaQuestionBankRepository },
     { provide: QUIZ_SESSIONS, useClass: PrismaSessionRepository },
+    { provide: ROSTERS, useClass: PrismaRosterRepository },
     { provide: QUIZ_IMAGE_STORE, useClass: PrismaCardImageStore },
     // #81/#84 : chaque image retient le module qui l'a téléversée.
     { provide: IMAGE_MODULE_SLUG, useValue: 'quiz' },
@@ -40,9 +44,9 @@ const horlogeMurale: Horloge = () => Date.now();
     },
     {
       provide: ManageSessionUseCase,
-      useFactory: (sessions: SessionRepository, banks: QuestionBankRepository) =>
-        new ManageSessionUseCase(sessions, banks, eventBus),
-      inject: [QUIZ_SESSIONS, BANKS],
+      useFactory: (sessions: SessionRepository, banks: QuestionBankRepository, rosters: RosterRepository) =>
+        new ManageSessionUseCase(sessions, banks, rosters, eventBus),
+      inject: [QUIZ_SESSIONS, BANKS, ROSTERS],
     },
     {
       provide: RunQuestionUseCase,
