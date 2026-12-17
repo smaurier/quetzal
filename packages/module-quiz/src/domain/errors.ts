@@ -181,3 +181,10 @@ export class SessionWithoutRosterError extends DomainError {
     super(`La séance ${sessionId} n'est liée à aucune classe`);
   }
 }
+
+/** Spec liste de classe, L7 : dans une séance liée, seul l'appareil qui tient le nom répond. */
+export class SeatNotHeldError extends DomainError {
+  constructor(participantId: string) {
+    super(`Cet appareil ne tient plus le nom du participant ${participantId}`);
+  }
+}
