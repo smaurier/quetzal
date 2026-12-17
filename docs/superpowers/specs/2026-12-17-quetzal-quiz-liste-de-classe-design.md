@@ -99,7 +99,8 @@ Trois formes : `none` (par défaut), `one_third` (exactement un tiers, pas 33 %)
 
 Un élève est un participant, jamais réparti dans une équipe (D4 ne s'applique
 pas). Chaque élève a son appareil (§ 2). Une classe compte **60 élèves au plus** :
-le plafond d'invités du quiz, mesuré (#82) et appliqué à l'entrée (#75).
+le plafond d'invités du quiz, mesuré (#82) et appliqué à l'entrée (#75). Une
+séance liée prend ce plafond quel que soit le `maxParticipants` reçu.
 
 ### L6. Les noms passent par le WebSocket, jamais par une route publique
 
@@ -139,6 +140,20 @@ appareil continuerait de répondre.
 Deux appareils qui choisissent en même temps un nom libéré : un seul l'obtient,
 par une écriture conditionnelle (§ 5, `holderGuestId`).
 
+**Complété après la relecture indépendante du 17/12**, qui a trouvé trois trous :
+
+- ⛔ **Dans une séance liée, une réponse revérifie qui tient le nom.** La
+  déconnexion seule ne suffit pas : une libération qui tombe entre l'écriture du
+  siège et l'entrée de la socket dans sa sous-salle la manque. La passerelle
+  relit aussi le porteur une fois la socket dans sa sous-salle, et coupe un
+  appareil qui ne le tient plus, en ne le disant qu'à lui.
+- **Un appareil, un nom, tenu par la base** (`@@unique([sessionId,
+  holderGuestId, tenantId])`) : deux `claim` simultanés du même appareil lui
+  donnaient deux noms, la règle ne vivant que dans une lecture.
+- **La libération est conditionnelle au porteur lu**, et ne retire que son
+  membre : un double clic sur « Libérer » évinçait l'appareil qui venait de
+  reprendre le nom.
+
 ### L8. Aucun changement au noyau : le jeton porte un nom neutre
 
 Pour une séance liée, la page demande son jeton avec le nom neutre « Invité »,
@@ -169,6 +184,12 @@ L'anonymisation est écartée : « Participant 3 » dans une classe de douze se
 reconnaît. Le prix : c'est irréversible, et les statistiques d'une séance passée
 changent.
 
+**Pas pendant une séance** (relecture du 17/12) : supprimer une classe qu'une
+séance ouverte ou en cours utilise, ou un élève assis dans une telle séance, est
+refusé (409 `roster_in_use_error`). Sans ce refus, les appareils sans place
+attendaient sur un écran sans issue, et l'élève supprimé perdait sa place sans
+rien lire.
+
 ## 5. Modèle de données
 
 Préfixe `Quiz_`, `tenantId` sur toute table, clé `@@id([id, tenantId])`,
@@ -181,7 +202,7 @@ rien ne casse pendant que l'ancienne instance sert encore (#52).
 | `Quiz_Roster` | une classe | `name` (1 à 60 caractères) · `createdBy` |
 | `Quiz_Student` | un élève | `rosterId`, supprimé avec sa classe · `firstName` · `lastName` nullable · `nameKey`, le nom affiché normalisé (L3), `@@unique([rosterId, nameKey, tenantId])` · `extraTimeKind` CHECK `('none','one_third','custom')` · `extraTimePercent` nullable, CHECK « rempli si et seulement si `custom`, entre 1 et 900 » |
 | `Quiz_Session` | + `rosterId` nullable | ⛔ `ON DELETE SET NULL ("rosterId")`, SQL écrit à la main, même raison que `deckId` (migration `20261113150000`) |
-| `Quiz_Participant` | + `studentId` nullable, + `holderGuestId` nullable | `studentId` supprimé avec l'élève (L10), `@@unique([sessionId, studentId, tenantId])` · `holderGuestId` : l'invité qui tient le nom ; le prendre est une écriture conditionnelle « là où il est vide » (L7) |
+| `Quiz_Participant` | + `studentId` nullable, + `holderGuestId` nullable | `studentId` supprimé avec l'élève (L10), `@@unique([sessionId, studentId, tenantId])` · `holderGuestId` : l'invité qui tient le nom ; le prendre est une écriture conditionnelle « là où il est vide » (L7) ; `@@unique([sessionId, holderGuestId, tenantId])`, un appareil un nom (les NULL restent distincts) |
 
 ## 6. Contrat
 
