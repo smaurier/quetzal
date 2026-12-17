@@ -42,6 +42,7 @@
           "invalidName": "Le prénom est obligatoire, et le nom affiché tient en 32 caractères.",
           "invalidExtraTime": "Le temps en plus va de 1 à 900 %.",
           "full": "Une classe compte 60 élèves au plus.",
+          "inUse": "Une séance ouverte ou en cours se sert de cette classe. Termine-la d'abord.",
           "generic": "L'enregistrement a échoué. Réessaie."
         }
       },

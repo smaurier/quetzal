@@ -14,7 +14,13 @@ export interface StudentBody {
   extraTimePercent: number | null;
 }
 
-export type RosterErrorKey = 'error.nameTaken' | 'error.invalidName' | 'error.invalidExtraTime' | 'error.full' | 'error.generic';
+export type RosterErrorKey =
+  | 'error.nameTaken'
+  | 'error.invalidName'
+  | 'error.invalidExtraTime'
+  | 'error.full'
+  | 'error.inUse'
+  | 'error.generic';
 
 export type StudentBodyReading = { ok: true; body: StudentBody } | { ok: false; key: RosterErrorKey };
 
@@ -40,6 +46,7 @@ const KEY_OF_CODE: Readonly<Record<string, RosterErrorKey>> = {
   invalid_student_name_error: 'error.invalidName',
   invalid_extra_time_error: 'error.invalidExtraTime',
   roster_full_error: 'error.full',
+  roster_in_use_error: 'error.inUse',
 };
 
 /** Read without `as`: the body comes from the network, and an infrastructure refusal has no JSON at all. */

@@ -4,6 +4,7 @@ import {
   InvalidExtraTimeError,
   InvalidStudentNameError,
   RosterFullError,
+  RosterInUseError,
   RosterNotFoundError,
   StudentNameTakenError,
   StudentNotFoundError,
@@ -11,7 +12,7 @@ import {
 import { codeDe } from './session-errors.filter.js';
 
 const NOT_FOUND = [RosterNotFoundError, StudentNotFoundError];
-const CONFLICT = [StudentNameTakenError, RosterFullError];
+const CONFLICT = [StudentNameTakenError, RosterFullError, RosterInUseError];
 const INVALID = [InvalidStudentNameError, InvalidExtraTimeError];
 
 /** Same body as the global filter, which the screens translate; only the status is chosen here. */

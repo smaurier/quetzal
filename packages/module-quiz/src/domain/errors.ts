@@ -188,3 +188,10 @@ export class SeatNotHeldError extends DomainError {
     super(`Cet appareil ne tient plus le nom du participant ${participantId}`);
   }
 }
+
+/** Relecture du 17/12 : pas de suppression pendant qu'une séance ouverte ou en cours s'en sert. */
+export class RosterInUseError extends DomainError {
+  constructor(target: string) {
+    super(`Une séance ouverte ou en cours se sert de ${target} : la terminer d'abord`);
+  }
+}

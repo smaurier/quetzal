@@ -3,6 +3,7 @@ import { getTenantScopedPrisma } from '@quetzal/core';
 import { newId } from '@quetzal/db';
 import { StudentNameTakenError } from '../domain/errors.js';
 import { extraTimeOf, type ExtraTime } from '../domain/extra-time.js';
+import type { SessionStatus } from '../domain/session-status.js';
 import type {
   Roster,
   RosterRepository,
@@ -37,6 +38,9 @@ interface RosterSummaryRow {
 }
 
 const BY_ARRIVAL = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
+
+/** The statuses a student can still enter or answer in (`peutRejoindre`). */
+const LIVE_STATUSES: readonly SessionStatus[] = ['ouverte', 'en-cours'];
 
 function readStudent(row: StudentRow): StudentEntry {
   return {
@@ -91,6 +95,8 @@ export class PrismaRosterRepository implements RosterRepository {
         updateMany(args: unknown): Promise<unknown>;
         deleteMany(args: unknown): Promise<unknown>;
       };
+      quiz_Session: { count(args: unknown): Promise<number> };
+      quiz_Participant: { count(args: unknown): Promise<number> };
     };
   }
 
@@ -156,5 +162,16 @@ export class PrismaRosterRepository implements RosterRepository {
 
   async deleteStudent(studentId: string): Promise<void> {
     await this.prisma.quiz_Student.deleteMany({ where: { id: studentId } });
+  }
+
+  async inLiveSession(rosterId: string): Promise<boolean> {
+    return (await this.prisma.quiz_Session.count({ where: { rosterId, status: { in: LIVE_STATUSES } } })) > 0;
+  }
+
+  async seatedInLiveSession(studentId: string): Promise<boolean> {
+    const count = await this.prisma.quiz_Participant.count({
+      where: { studentId, session: { status: { in: LIVE_STATUSES } } },
+    });
+    return count > 0;
   }
 }

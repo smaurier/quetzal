@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { RosterFullError, RosterNotFoundError, StudentNotFoundError } from '../domain/errors.js';
+import { RosterFullError, RosterInUseError, RosterNotFoundError, StudentNotFoundError } from '../domain/errors.js';
 import { extraTimeOf } from '../domain/extra-time.js';
 import type { Roster, RosterRepository, RosterSummary, Student, StudentDraft } from '../domain/ports/roster.repository.js';
 import { ROSTER_MAX_STUDENTS } from '../domain/roster.js';
@@ -44,8 +44,10 @@ export class ManageRosterUseCase {
     await this.rosters.rename(input.rosterId, input.name.trim());
   }
 
+  /** Not while a session uses it: its devices without a place would wait on a screen with no way out. */
   async delete(input: { rosterId: string }): Promise<void> {
-    await this.require(input.rosterId);
+    const roster = await this.require(input.rosterId);
+    if (await this.rosters.inLiveSession(roster.id)) throw new RosterInUseError(`la classe ${roster.name}`);
     await this.rosters.delete(input.rosterId);
   }
 
@@ -69,6 +71,7 @@ export class ManageRosterUseCase {
    */
   async removeStudent(input: { rosterId: string; studentId: string }): Promise<void> {
     await this.requireStudent(input.rosterId, input.studentId);
+    if (await this.rosters.seatedInLiveSession(input.studentId)) throw new RosterInUseError(`l'élève ${input.studentId}`);
     await this.rosters.deleteStudent(input.studentId);
   }
 

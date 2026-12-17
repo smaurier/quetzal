@@ -18,6 +18,7 @@ import type { SessionMode } from '../domain/session-mode.js';
 import type { SessionStatus } from '../domain/session-status.js';
 import type { QuestionBankRepository } from '../domain/ports/question-bank.repository.js';
 import type { RosterRepository } from '../domain/ports/roster.repository.js';
+import { ROSTER_MAX_STUDENTS } from '../domain/roster.js';
 import type { FrozenQuestion, Session, SessionRepository } from '../domain/ports/session.repository.js';
 
 /**
@@ -106,7 +107,8 @@ export class ManageSessionUseCase {
         return await this.sessions.create({
           deckId: input.deckId,
           mode: input.mode,
-          maxParticipants: input.maxParticipants,
+          // Spec L5 : un élève, un participant. Le plafond d'une séance liée est celui d'une classe.
+          maxParticipants: rosterId === null ? input.maxParticipants : ROSTER_MAX_STUDENTS,
           defaultTimeLimit: input.defaultTimeLimit,
           guestLocale: input.guestLocale ?? null,
           joinCode,
