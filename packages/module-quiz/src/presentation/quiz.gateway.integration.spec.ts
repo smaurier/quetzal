@@ -138,7 +138,11 @@ describe('QuizGateway (intégration)', () => {
     const released = new Promise<void>((resolve) => ana.once('seat-released', () => resolve()));
     const disconnected = new Promise<string>((resolve) => ana.once('disconnect', resolve));
 
-    app.get(QuizBroadcaster).studentReleased('session-1', etatAna.participantId);
+    await app.get(QuizBroadcaster).studentReleased('session-1', etatAna.participantId, 'g-someone-else');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(ana.connected, 'une libération qui nomme un autre porteur ne touche pas cet appareil').toBe(true);
+
+    await app.get(QuizBroadcaster).studentReleased('session-1', etatAna.participantId, 'g-ana');
 
     await released;
     expect(await disconnected).toBe('io server disconnect');

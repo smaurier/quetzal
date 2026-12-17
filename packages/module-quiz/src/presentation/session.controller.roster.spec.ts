@@ -11,7 +11,7 @@ import { FakeQuestionBankRepository, FakeSessionRepository, bankOf, sessionOf } 
 import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { SessionController } from './session.controller.js';
-import { fakeServer } from './testing/doublures-ws.js';
+import { fakeServer, remoteSocket } from './testing/doublures-ws.js';
 
 const T0 = 1_700_000_000_000;
 
@@ -78,16 +78,14 @@ describe('SessionController, séance liée à une classe, par HTTP', () => {
     const seated = await sessions.seatStudent({
       sessionId: 'session-1', participantIndex: 1, studentId: 'student-lucas', guestId: 'g-1', displayName: 'Lucas M.',
     });
-    const subgroup = rooms.subgroup('quiz', 'session-1', seated.id);
+    const device = remoteSocket('g-1');
+    server.roomSockets.set(rooms.subgroup('quiz', 'session-1', seated.id), [device]);
 
     const r = await call('POST', '/session-1/students/student-lucas/release');
 
     expect([r.status, r.body['released']]).toEqual([201, true]);
-    expect(server.emis.map((e) => [e.room, e.event])).toEqual([
-      [subgroup, 'seat-released'],
-      [rooms.session('quiz', 'session-1'), 'session-changed'],
-    ]);
-    expect(server.disconnectedRooms).toEqual([subgroup]);
+    expect([device.told, device.cut]).toEqual([['seat-released'], true]);
+    expect(server.emis.map((e) => [e.room, e.event])).toEqual([[rooms.session('quiz', 'session-1'), 'session-changed']]);
   });
 
   it('ne prévient personne pour un nom que personne ne tient', async () => {

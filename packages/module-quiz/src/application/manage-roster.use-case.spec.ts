@@ -135,23 +135,23 @@ describe('ManageRosterUseCase', () => {
 describe('ManageRosterUseCase, pendant une séance', () => {
   const none = { extraTimeKind: 'none', extraTimePercent: null } as const;
 
-  it('refuse de supprimer une classe qu une séance ouverte ou en cours utilise', async () => {
+  it('refuse de supprimer une classe qu une séance non terminée utilise', async () => {
     const repository = new FakeRosterRepository();
     const useCase = new ManageRosterUseCase(repository);
     const rosterId = (await useCase.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
-    repository.liveRosterIds.add(rosterId);
+    repository.rostersInUse.add(rosterId);
 
     await expect(useCase.delete({ rosterId })).rejects.toThrow(RosterInUseError);
     expect(await useCase.get({ rosterId })).toBeDefined();
   });
 
-  it('refuse de supprimer un élève assis dans une séance ouverte ou en cours, pas un autre', async () => {
+  it('refuse de supprimer un élève assis dans une séance non terminée, pas un autre', async () => {
     const repository = new FakeRosterRepository();
     const useCase = new ManageRosterUseCase(repository);
     const rosterId = (await useCase.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
     const lucas = await useCase.addStudent({ rosterId, firstName: 'Lucas', lastName: null, ...none });
     const lea = await useCase.addStudent({ rosterId, firstName: 'Léa', lastName: null, ...none });
-    repository.liveStudentIds.add(lucas.id);
+    repository.studentsInUse.add(lucas.id);
 
     await expect(useCase.removeStudent({ rosterId, studentId: lucas.id })).rejects.toThrow(RosterInUseError);
     await useCase.removeStudent({ rosterId, studentId: lea.id });

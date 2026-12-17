@@ -134,7 +134,7 @@ describe('RosterController, par HTTP', () => {
 
   it('répond 409 roster_in_use_error à la suppression d une classe qu une séance en cours utilise', async () => {
     const rosterId = await aRoster();
-    repository.liveRosterIds.add(rosterId);
+    repository.rostersInUse.add(rosterId);
 
     const r = await call('DELETE', `/${rosterId}`);
 

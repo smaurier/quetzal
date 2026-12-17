@@ -242,7 +242,7 @@ describe('ReleaseStudentUseCase', () => {
 
     const released = await new ReleaseStudentUseCase(sessions).execute({ sessionId: 'session-1', studentId: lucasId });
 
-    expect(released).toEqual({ participantId: place.participantId });
+    expect(released).toEqual({ participantId: place.participantId, holderGuestId: 'guest-1' });
     expect(await sessions.findParticipantByGuest({ sessionId: 'session-1', guestId: 'guest-1' })).toBeNull();
     const session = await sessions.findById('session-1');
     expect(session?.participants.map((p) => p.id)).toEqual([place.participantId]);

@@ -1,11 +1,18 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ensureTestPostgres, resetTestDatabase, seedTenant } from '@quetzal/core/testing/index';
-import { tenantStore } from '@quetzal/core';
+import { getTenantScopedPrisma, tenantStore } from '@quetzal/core';
 import { GuestAlreadySeatedError, ParticipantIndexTakenError, StudentAlreadyHeldError } from '../domain/errors.js';
 import type { FrozenQuestion } from '../domain/ports/session.repository.js';
 import { PrismaQuestionBankRepository } from './prisma-question-bank.repository.js';
 import { PrismaRosterRepository } from './prisma-roster.repository.js';
 import { PrismaSessionRepository } from './prisma-session.repository.js';
+
+/** The scoped client, to leave the half-done release that a failure between its two writes would leave. */
+function raw() {
+  return getTenantScopedPrisma() as unknown as {
+    quiz_Participant: { updateMany(args: unknown): Promise<unknown> };
+  };
+}
 
 function inTenant<T>(tenantId: string, userId: string, fn: () => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -220,6 +227,22 @@ describe('PrismaSessionRepository, séance liée à une classe (intégration)', 
       const reread = await repo.findById(session.id);
       expect(reread?.seats[0]?.holderGuestId).toBe('guest-new');
       expect(reread?.participants[0]?.memberNames).toEqual(['Lucas M.']);
+    });
+  });
+
+  /** Seconde relecture du 17/12 : une panne entre les deux écritures de la libération laisse le membre. */
+  it('rend le nom à l appareil qui le tenait, même si une libération à moitié faite a laissé son membre', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, session, lucasId } = await rosterSession(ownerId);
+      const lucas = await repo.seatStudent({
+        sessionId: session.id, participantIndex: 1, studentId: lucasId, guestId: 'guest-1', displayName: 'Lucas M.',
+      });
+      await raw().quiz_Participant.updateMany({ where: { id: lucas.id }, data: { holderGuestId: null } });
+
+      expect(await repo.takeStudentSeat({ participantId: lucas.id, guestId: 'guest-1', displayName: 'Lucas M.' })).toBe(true);
+      expect((await repo.findById(session.id))?.participants[0]?.memberNames).toEqual(['Lucas M.']);
     });
   });
 });

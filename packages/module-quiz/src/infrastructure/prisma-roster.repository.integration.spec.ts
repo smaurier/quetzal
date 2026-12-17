@@ -189,7 +189,8 @@ describe('PrismaRosterRepository (intégration)', () => {
     expect(untouched?.students).toHaveLength(1);
   });
 
-  it('dit si une séance ouverte ou en cours se sert d une classe ou d un élève, jamais une séance terminée', async () => {
+  /** Seconde relecture du 17/12 : une séance en brouillon liée se délierait sans rien dire. */
+  it('dit si une séance non terminée se sert d une classe ou d un élève, brouillon compris', async () => {
     const { tenantId, ownerId } = await seedTenant();
     const repo = new PrismaRosterRepository();
 
@@ -202,11 +203,15 @@ describe('PrismaRosterRepository (intégration)', () => {
       await seat(await sessionOn(live.id, ownerId, 'en-cours'), lucas.id, 1);
       await seat(await sessionOn(past.id, ownerId, 'terminee'), zoe.id, 1);
 
-      expect(await repo.inLiveSession(live.id)).toBe(true);
-      expect(await repo.inLiveSession(past.id)).toBe(false);
-      expect(await repo.seatedInLiveSession(lucas.id)).toBe(true);
-      expect(await repo.seatedInLiveSession(lea.id)).toBe(false);
-      expect(await repo.seatedInLiveSession(zoe.id)).toBe(false);
+      const draft = await repo.create({ name: 'Seconde D', createdBy: ownerId });
+      await sessionOn(draft.id, ownerId, 'brouillon');
+
+      expect(await repo.inUnfinishedSession(live.id)).toBe(true);
+      expect(await repo.inUnfinishedSession(draft.id)).toBe(true);
+      expect(await repo.inUnfinishedSession(past.id)).toBe(false);
+      expect(await repo.seatedInUnfinishedSession(lucas.id)).toBe(true);
+      expect(await repo.seatedInUnfinishedSession(lea.id)).toBe(false);
+      expect(await repo.seatedInUnfinishedSession(zoe.id)).toBe(false);
     });
   });
 });

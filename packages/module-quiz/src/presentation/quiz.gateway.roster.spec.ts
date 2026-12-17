@@ -16,7 +16,7 @@ import {
 import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { QuizBroadcaster, etatPourLaSalle } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
-import { clesProfondes, fakeServer, fauxSocket } from './testing/doublures-ws.js';
+import { clesProfondes, fakeServer, fauxSocket, remoteSocket } from './testing/doublures-ws.js';
 
 const T0 = 1_700_000_000_000;
 const room = rooms.session('quiz', 'session-1');
@@ -198,18 +198,25 @@ describe('etatPourLaSalle, la classe', () => {
 });
 
 describe('QuizBroadcaster, libération d un nom', () => {
-  it('prévient l appareil qui tenait le nom, puis coupe sa sous-salle', () => {
+  /**
+   * Seconde relecture du 17/12 : couper toute la sous-salle coupait aussi un nouvel appareil qui
+   * venait de reprendre le nom. Seuls les appareils du porteur libéré sont prévenus et coupés.
+   */
+  it('prévient et coupe les seuls appareils du porteur libéré, jamais le nouveau', async () => {
     const sessions = new FakeSessionRepository();
     const broadcaster = new QuizBroadcaster(
       new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
       new SessionReportUseCase(sessions));
-    const { emis, disconnectedRooms, server } = fakeServer();
+    const { emis, roomSockets, server } = fakeServer();
     broadcaster.attach(server);
-    const subgroup = rooms.subgroup('quiz', 'session-1', 'participant-lucas');
+    const oldDevice = remoteSocket('g-old');
+    const newDevice = remoteSocket('g-new');
+    roomSockets.set(rooms.subgroup('quiz', 'session-1', 'participant-lucas'), [oldDevice, newDevice]);
 
-    broadcaster.studentReleased('session-1', 'participant-lucas');
+    await broadcaster.studentReleased('session-1', 'participant-lucas', 'g-old');
 
-    expect(emis).toEqual([{ room: subgroup, event: 'seat-released', payload: {} }]);
-    expect(disconnectedRooms).toEqual([subgroup]);
+    expect([oldDevice.told, oldDevice.cut]).toEqual([['seat-released'], true]);
+    expect([newDevice.told, newDevice.cut]).toEqual([[], false]);
+    expect(emis).toEqual([]);
   });
 });
