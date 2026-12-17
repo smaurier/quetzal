@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { decideClaim, type ClaimRefusal } from '../domain/claim.js';
 import {
   GuestAlreadySeatedError,
-  NotARosterSessionError,
+  SessionWithoutRosterError,
   ParticipantIndexTakenError,
   ParticipantNotFoundError,
   SessionClosedToJoinError,
@@ -51,7 +51,7 @@ export class ClaimStudentUseCase {
   private async attempt(input: ClaimInput): Promise<Attempt> {
     const session = await this.sessions.findById(input.sessionId);
     if (session === null) throw new SessionNotFoundError(input.sessionId);
-    if (session.rosterId === null) throw new NotARosterSessionError(session.id);
+    if (session.rosterId === null) throw new SessionWithoutRosterError(session.id);
 
     const roster = await this.rosters.findById(session.rosterId);
     const student = roster?.students.find((candidate) => candidate.id === input.studentId) ?? null;

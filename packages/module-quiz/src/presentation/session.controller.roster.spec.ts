@@ -100,11 +100,11 @@ describe('SessionController, séance liée à une classe, par HTTP', () => {
     expect(server.disconnectedRooms).toEqual([]);
   });
 
-  it('répond 409 not_a_roster_session_error sur une séance sans classe', async () => {
+  it('répond 409 session_without_roster_error sur une séance sans classe', async () => {
     sessions.add(sessionOf({ id: 'session-1', rosterId: null }));
 
     const r = await call('POST', '/session-1/students/student-lucas/release');
 
-    expect([r.status, r.body.error]).toEqual([409, 'not_a_roster_session_error']);
+    expect([r.status, r.body.error]).toEqual([409, 'session_without_roster_error']);
   });
 });

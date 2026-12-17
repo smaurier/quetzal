@@ -29,7 +29,7 @@ import {
   StudentAlreadyHeldError,
   GuestAlreadySeatedError,
   RosterSessionNeedsClaimError,
-  NotARosterSessionError,
+  SessionWithoutRosterError,
 } from './errors';
 
 /**
@@ -68,7 +68,7 @@ describe('erreurs du domaine quiz', () => {
     new StudentAlreadyHeldError('e-1'),
     new GuestAlreadySeatedError('e-1'),
     new RosterSessionNeedsClaimError('s-1'),
-    new NotARosterSessionError('s-1'),
+    new SessionWithoutRosterError('s-1'),
   ];
 
   it('heritent toutes de DomainError', () => {
@@ -89,7 +89,7 @@ describe('erreurs du domaine quiz', () => {
     expect(new StudentAlreadyHeldError('e-42').message).toContain('e-42');
     expect(new GuestAlreadySeatedError('e-42').message).toContain('e-42');
     expect(new RosterSessionNeedsClaimError('s-42').message).toContain('s-42');
-    expect(new NotARosterSessionError('s-42').message).toContain('s-42');
+    expect(new SessionWithoutRosterError('s-42').message).toContain('s-42');
   });
 
   it('nomment la transition refusee, pas seulement son echec', () => {

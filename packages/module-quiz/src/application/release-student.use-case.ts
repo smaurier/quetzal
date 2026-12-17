@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NotARosterSessionError, SessionNotFoundError } from '../domain/errors.js';
+import { SessionWithoutRosterError, SessionNotFoundError } from '../domain/errors.js';
 import type { SessionRepository } from '../domain/ports/session.repository.js';
 
 @Injectable()
@@ -13,7 +13,7 @@ export class ReleaseStudentUseCase {
   async execute(input: { sessionId: string; studentId: string }): Promise<{ participantId: string } | null> {
     const session = await this.sessions.findById(input.sessionId);
     if (session === null) throw new SessionNotFoundError(input.sessionId);
-    if (session.rosterId === null) throw new NotARosterSessionError(session.id);
+    if (session.rosterId === null) throw new SessionWithoutRosterError(session.id);
 
     const seat = session.seats.find((candidate) => candidate.studentId === input.studentId);
     if (seat === undefined || seat.holderGuestId === null) return null;

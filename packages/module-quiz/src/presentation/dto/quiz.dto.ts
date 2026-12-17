@@ -74,6 +74,7 @@ export const createSessionSchema = z
     maxParticipants: z.number().int().min(1).max(60),
     defaultTimeLimit: z.number().int().min(TIME_LIMIT_MIN).max(TIME_LIMIT_MAX).nullable(),
     guestLocale: z.string().min(2).max(5).nullable().optional(),
+    rosterId: z.string().min(1).max(64).optional(),
   })
   // ⛔ Refusé ICI plutôt qu'au démarrage, quand c'est déjà évitable : une séance
   // de défi sans défaut de session ne pourra démarrer que si CHAQUE question
@@ -115,6 +116,11 @@ export const answerMessageSchema = z
   .refine((m) => m.optionId !== undefined || m.value !== undefined, {
     message: 'une proposition ou une saisie',
   });
+
+/** Spec liste de classe, L6 : l'élève désigne un élève de la classe, jamais un participant. */
+export const claimMessageSchema = z.object({
+  studentId: z.string().min(1).max(64),
+});
 
 export type CreateBankBody = z.infer<typeof createBankSchema>;
 export type RenameBankBody = z.infer<typeof renameBankSchema>;

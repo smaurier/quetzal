@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { rooms } from '@quetzal/core';
 import { AnswerQuestionUseCase } from '../application/answer-question.use-case.js';
+import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
 import { JoinSessionUseCase } from '../application/join-session.use-case.js';
 import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
@@ -42,7 +43,8 @@ function monter(options: {
     new AnswerQuestionUseCase(sessions, horloge),
     new RunQuestionUseCase(sessions, horloge),
     manage,
-    diffuseur);
+    diffuseur,
+    new ClaimStudentUseCase(sessions, new FakeRosterRepository()));
   passerelle.afterInit(server);
   return { sessions, passerelle, emis };
 }
@@ -381,7 +383,8 @@ describe('QuizGateway, attachement', () => {
       new AnswerQuestionUseCase(sessions, () => T0),
       new RunQuestionUseCase(sessions, () => T0),
       new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
-      diffuseur);
+      diffuseur,
+      new ClaimStudentUseCase(sessions, new FakeRosterRepository()));
     const { emis, server } = fakeServer();
 
     passerelle.afterInit(server);

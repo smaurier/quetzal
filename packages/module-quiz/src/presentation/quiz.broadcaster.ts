@@ -38,7 +38,7 @@ export function questionPourLaSalle(question: FrozenQuestion) {
  * ouverte, le score est celui d'AVANT elle (`scoresVisibles`) : un score qui
  * bouge dit qui a déjà répondu juste, donc sur qui copier.
  */
-export function etatPourLaSalle({ session, scoresVisibles }: VueDeSalle) {
+export function etatPourLaSalle({ session, scoresVisibles, roster }: VueDeSalle) {
   return {
     id: session.id,
     status: session.status,
@@ -52,6 +52,8 @@ export function etatPourLaSalle({ session, scoresVisibles }: VueDeSalle) {
       score: scoresVisibles.get(p.id) ?? 0,
       memberNames: p.memberNames,
     })),
+    // ⛔ Liste blanche : la vue ne doit jamais faire passer l'aménagement d'un élève à la salle.
+    roster: roster === null ? null : roster.map(({ studentId, display, taken }) => ({ studentId, display, taken })),
   };
 }
 
@@ -151,5 +153,17 @@ export class QuizBroadcaster {
 
   answerRefused(sessionId: string, participantId: string, reason: string): void {
     this.emit(this.participantRoom(sessionId, participantId), 'answer-refused', { reason });
+  }
+
+  /** Never throws, like every broadcast: the release is already written when this runs. */
+  studentReleased(sessionId: string, participantId: string): void {
+    const room = this.participantRoom(sessionId, participantId);
+    this.emit(room, 'seat-released', {});
+    if (this.server === null) return;
+    try {
+      this.server.in(room).disconnectSockets(true);
+    } catch (err) {
+      this.journaliser(err, 'seat-released', room);
+    }
   }
 }

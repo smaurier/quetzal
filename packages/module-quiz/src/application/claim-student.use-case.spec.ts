@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   GuestAlreadySeatedError,
-  NotARosterSessionError,
+  SessionWithoutRosterError,
   ParticipantIndexTakenError,
   SessionClosedToJoinError,
   SessionNotFoundError,
@@ -138,7 +138,7 @@ describe('ClaimStudentUseCase', () => {
   it('refuse une séance sans classe, et une séance inconnue', async () => {
     const { claim } = build(new FakeSessionRepository(), { rosterId: null });
     await expect(claim.execute({ sessionId: 'session-1', guestId: 'guest-1', studentId: lucasId })).rejects.toThrow(
-      NotARosterSessionError,
+      SessionWithoutRosterError,
     );
     await expect(claim.execute({ sessionId: 'session-x', guestId: 'guest-1', studentId: lucasId })).rejects.toThrow(
       SessionNotFoundError,
@@ -220,7 +220,7 @@ describe('ReleaseStudentUseCase', () => {
     sessions.add(sessionOf({ id: 'session-1', rosterId: null }));
 
     await expect(new ReleaseStudentUseCase(sessions).execute({ sessionId: 'session-1', studentId: 'student-1' })).rejects.toThrow(
-      NotARosterSessionError,
+      SessionWithoutRosterError,
     );
   });
 });

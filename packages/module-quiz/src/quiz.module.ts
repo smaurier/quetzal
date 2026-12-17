@@ -2,11 +2,13 @@ import { Module } from '@nestjs/common';
 import { eventBus } from '@quetzal/core';
 import { IMAGE_MODULE_SLUG, PrismaCardImageStore } from '@quetzal/core/images';
 import { AnswerQuestionUseCase } from './application/answer-question.use-case.js';
+import { ClaimStudentUseCase } from './application/claim-student.use-case.js';
 import { FinishSessionUseCase } from './application/finish-session.use-case.js';
 import { ManageBankUseCase } from './application/manage-bank.use-case.js';
 import { JoinSessionUseCase } from './application/join-session.use-case.js';
 import { ManageRosterUseCase } from './application/manage-roster.use-case.js';
 import { ManageSessionUseCase } from './application/manage-session.use-case.js';
+import { ReleaseStudentUseCase } from './application/release-student.use-case.js';
 import { RunQuestionUseCase, type Horloge } from './application/run-question.use-case.js';
 import { SessionReportUseCase } from './application/session-report.use-case.js';
 import type { QuestionBankRepository } from './domain/ports/question-bank.repository.js';
@@ -64,6 +66,16 @@ const horlogeMurale: Horloge = () => Date.now();
     {
       provide: JoinSessionUseCase,
       useFactory: (sessions: SessionRepository) => new JoinSessionUseCase(sessions),
+      inject: [QUIZ_SESSIONS],
+    },
+    {
+      provide: ClaimStudentUseCase,
+      useFactory: (sessions: SessionRepository, rosters: RosterRepository) => new ClaimStudentUseCase(sessions, rosters),
+      inject: [QUIZ_SESSIONS, ROSTERS],
+    },
+    {
+      provide: ReleaseStudentUseCase,
+      useFactory: (sessions: SessionRepository) => new ReleaseStudentUseCase(sessions),
       inject: [QUIZ_SESSIONS],
     },
     {

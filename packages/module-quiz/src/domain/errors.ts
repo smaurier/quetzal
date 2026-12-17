@@ -176,7 +176,7 @@ export class RosterSessionNeedsClaimError extends DomainError {
   }
 }
 
-export class NotARosterSessionError extends DomainError {
+export class SessionWithoutRosterError extends DomainError {
   constructor(sessionId: string) {
     super(`La séance ${sessionId} n'est liée à aucune classe`);
   }
