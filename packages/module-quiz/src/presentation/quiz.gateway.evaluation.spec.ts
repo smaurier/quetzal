@@ -19,6 +19,7 @@ import {
 } from '../application/testing/fake-repositories.js';
 import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { FakeSeatKeys } from '../application/testing/fake-seat-keys.js';
+import { AttemptClosedError, SeatNotHeldError } from '../domain/errors.js';
 import { EvaluationMessages } from './evaluation-messages.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
@@ -29,20 +30,45 @@ const room = rooms.session('quiz', 'session-1');
 const guest = (guestId: string) => ({ role: 'guest', guestId, displayName: 'Invité', sessionId: 'session-1' });
 const LEAKS = ['isCorrect', 'points', 'score', 'acceptedAnswers', 'regles'];
 
+/** Holds the next rewritten answer until released: the device's following message arrives meanwhile. */
+class HeldWrite extends FakeSessionRepository {
+  hold: Promise<void> | null = null;
+
+  override async rewriteAnswer(...args: Parameters<FakeSessionRepository['rewriteAnswer']>) {
+    const held = this.hold;
+    this.hold = null;
+    if (held !== null) await held;
+    return super.rewriteAnswer(...args);
+  }
+}
+
+/** A copy that turns closed, then unreadable: the name was released between the gesture and the reply. */
+class ReleasedMeanwhile extends EvaluationMessages {
+  override async next(): Promise<never> {
+    throw new AttemptClosedError('expired');
+  }
+
+  override async view(): Promise<never> {
+    throw new SeatNotHeldError('participant');
+  }
+}
+
 /** Spec of step 2, E8, E9 and E12: the copy goes to the student's subgroup, and never tells a result. */
 describe('QuizGateway, evaluation', () => {
-  let sessions: FakeSessionRepository;
+  let sessions: HeldWrite;
   let gateway: QuizGateway;
   let broadcaster: QuizBroadcaster;
   let server: ReturnType<typeof fakeServer>;
   let lucasId: string;
   let now: number;
   let rosterIdOf: string;
+  let rostersOf: FakeRosterRepository;
   let timing: 'global' | 'per_question';
 
   beforeEach(async () => {
-    sessions = new FakeSessionRepository();
+    sessions = new HeldWrite();
     const rosters = new FakeRosterRepository();
+    rostersOf = rosters;
     const rosterId = (await rosters.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
     rosterIdOf = rosterId;
     lucasId = (await rosters.addStudent(rosterId, {
@@ -159,6 +185,47 @@ describe('QuizGateway, evaluation', () => {
 
     const copy = again.emis.filter((e) => e.event === 'attempt').at(-1)?.payload as { current: { question: { sessionQuestionId: string } } | null };
     expect(copy.current?.question.sessionQuestionId).toBe('sq-2');
+  });
+
+  /**
+   * Second independent review of 18/12: the gateway handled one device's messages concurrently, so a
+   * slow save could land after the next one and leave the older value. They now apply in order.
+   */
+  it('applies the messages of one device in the order it sent them', async () => {
+    const { socket } = await seated();
+    await gateway.handleStartAttempt({}, socket);
+    let release = (): void => undefined;
+    sessions.hold = new Promise<void>((resolve) => { release = resolve; });
+
+    const first = gateway.handleAnswer({ sessionQuestionId: 'sq-1', optionId: 'o-juste-1' }, socket);
+    const second = gateway.handleAnswer({ sessionQuestionId: 'sq-1', optionId: 'o-faux-1' }, socket);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    await Promise.all([first, second]);
+
+    expect((await sessions.answersFor('sq-1')).map((answer) => answer.optionId)).toEqual(['o-faux-1']);
+  });
+
+  /** Second independent review of 18/12: a gesture answered by nothing left its buttons waiting forever. */
+  it('cuts the device when its closed copy cannot be read back because the name was released', async () => {
+    const { socket, etat } = await seated();
+    const copies = new ReleasedMeanwhile(
+      new StartAttemptUseCase(sessions, rostersOf, new FakeAttemptRepository(sessions), () => now),
+      new AttemptNavigationUseCase(sessions, new FakeAttemptRepository(sessions), () => now),
+      new AnswerInAttemptUseCase(sessions, new FakeAttemptRepository(sessions), () => now),
+      new SeatKeyUseCase(sessions, rostersOf, new FakeSeatKeys()));
+    const other = new QuizGateway(
+      new JoinSessionUseCase(sessions),
+      new AnswerQuestionUseCase(sessions, () => now),
+      new RunQuestionUseCase(sessions, () => now),
+      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), rostersOf),
+      broadcaster,
+      new ClaimStudentUseCase(sessions, rostersOf),
+      copies);
+
+    await other.handleNext({ fromQuestionId: 'sq-1' }, socket);
+
+    expect(etat.coupe).toBe(true);
   });
 
   it('saves an evaluation answer and says only that it is saved', async () => {
