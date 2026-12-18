@@ -2,6 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   answerMessageSchema,
   createSessionSchema,
+  flagMessageSchema,
+  patchQuestionSchema,
+  resumeMessageSchema,
+  showQuestionMessageSchema,
   guestDisplayNameSchema,
   renameParticipantSchema,
 } from './quiz.dto.js';
@@ -107,5 +111,56 @@ describe('answerMessageSchema', () => {
   it('accepte une saisie vide, et une proposition seule', () => {
     expect(answerMessageSchema.safeParse({ sessionQuestionId: 'sq-1', value: '' }).success).toBe(true);
     expect(answerMessageSchema.safeParse({ sessionQuestionId: 'sq-1', optionId: 'o-1' }).success).toBe(true);
+  });
+});
+
+/** Spec of step 2, E3: an evaluation and its timing; the domain judges how they hold together. */
+describe('createSessionSchema, evaluation', () => {
+  const EVALUATION = {
+    deckId: 'bank-1', mode: 'evaluation', maxParticipants: 60, defaultTimeLimit: null, rosterId: 'roster-1',
+  };
+
+  it('accepts an evaluation under a global limit, with going back, and no default limit', () => {
+    expect(createSessionSchema.safeParse({
+      ...EVALUATION, evaluationTiming: 'global', globalTimeLimit: 1_800, allowGoBack: true,
+    }).success).toBe(true);
+  });
+
+  it('asks a default limit of 5 seconds to 30 minutes when timed per question', () => {
+    const perQuestion = { ...EVALUATION, evaluationTiming: 'per_question' };
+    expect([5, 1_800].map((s) => createSessionSchema.safeParse({ ...perQuestion, defaultTimeLimit: s }).success)).toEqual([true, true]);
+    expect([4, 1_801, null].map((s) => createSessionSchema.safeParse({ ...perQuestion, defaultTimeLimit: s }).success))
+      .toEqual([false, false, false]);
+  });
+
+  it('bounds the global limit from one minute to four hours, and refuses an unknown timing', () => {
+    const global = { ...EVALUATION, evaluationTiming: 'global' };
+    expect([60, 14_400].map((s) => createSessionSchema.safeParse({ ...global, globalTimeLimit: s }).success)).toEqual([true, true]);
+    expect([59, 14_401].map((s) => createSessionSchema.safeParse({ ...global, globalTimeLimit: s }).success)).toEqual([false, false]);
+    expect(createSessionSchema.safeParse({ ...EVALUATION, evaluationTiming: 'free' }).success).toBe(false);
+  });
+});
+
+/** Spec of step 2, E3: a question may carry up to 30 minutes, for an evaluation. */
+describe('patchQuestionSchema', () => {
+  it('bounds the question limit from 3 seconds to 30 minutes', () => {
+    expect([3, 1_800].map((s) => patchQuestionSchema.safeParse({ timeLimit: s }).success)).toEqual([true, true]);
+    expect([2, 1_801].map((s) => patchQuestionSchema.safeParse({ timeLimit: s }).success)).toEqual([false, false]);
+  });
+});
+
+/** Spec of step 2, § 6: the messages of a copy, each bounded at the boundary. */
+describe('the messages of a copy', () => {
+  it('names a question to show or to flag, with the flag as a boolean', () => {
+    expect(showQuestionMessageSchema.safeParse({ sessionQuestionId: 'sq-1' }).success).toBe(true);
+    expect(showQuestionMessageSchema.safeParse({}).success).toBe(false);
+    expect(flagMessageSchema.safeParse({ sessionQuestionId: 'sq-1', flagged: true }).success).toBe(true);
+    expect(flagMessageSchema.safeParse({ sessionQuestionId: 'sq-1', flagged: 'yes' }).success).toBe(false);
+  });
+
+  it('bounds the seat key', () => {
+    expect(resumeMessageSchema.safeParse({ seatKey: 'k'.repeat(32) }).success).toBe(true);
+    expect(resumeMessageSchema.safeParse({ seatKey: '' }).success).toBe(false);
+    expect(resumeMessageSchema.safeParse({ seatKey: 'k'.repeat(65) }).success).toBe(false);
   });
 });
