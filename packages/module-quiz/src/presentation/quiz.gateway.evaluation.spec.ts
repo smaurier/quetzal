@@ -36,21 +36,22 @@ describe('QuizGateway, evaluation', () => {
   let broadcaster: QuizBroadcaster;
   let server: ReturnType<typeof fakeServer>;
   let lucasId: string;
+  let now: number;
+  let rosterIdOf: string;
+  let timing: 'global' | 'per_question';
 
   beforeEach(async () => {
     sessions = new FakeSessionRepository();
     const rosters = new FakeRosterRepository();
     const rosterId = (await rosters.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
+    rosterIdOf = rosterId;
     lucasId = (await rosters.addStudent(rosterId, {
       firstName: 'Lucas', lastName: 'M.', nameKey: 'lucas m.', extraTime: { kind: 'one_third' },
     })).id;
-    sessions.add(sessionOf({
-      id: 'session-1', rosterId, status: 'en-cours', mode: 'evaluation', participants: [], seats: [],
-      evaluation: { timing: 'global', globalTimeLimit: 600, allowGoBack: false },
-      questions: [1, 2].map((rank) => frozenQuestionOf(rank, { id: `sq-${rank}`, timeLimitResolved: null })),
-    }));
+    now = T0;
+    timing = 'global';
     const attempts = new FakeAttemptRepository(sessions);
-    const clock = () => T0;
+    const clock = () => now;
     const manage = new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), rosters);
     broadcaster = new QuizBroadcaster(manage, new SessionReportUseCase(sessions));
     server = fakeServer();
@@ -71,6 +72,15 @@ describe('QuizGateway, evaluation', () => {
   });
 
   async function seated(guestId = 'g-1') {
+    if ((await sessions.findById('session-1')) === null) {
+      sessions.add(sessionOf({
+        id: 'session-1', rosterId: rosterIdOf, status: 'en-cours', mode: 'evaluation', participants: [], seats: [],
+        evaluation: timing === 'global'
+          ? { timing: 'global', globalTimeLimit: 600, allowGoBack: false }
+          : { timing: 'per_question', globalTimeLimit: null, allowGoBack: false },
+        questions: [1, 2].map((rank) => frozenQuestionOf(rank, { id: `sq-${rank}`, timeLimitResolved: timing === 'global' ? null : 20 })),
+      }));
+    }
     const device = fauxSocket(guest(guestId));
     await gateway.handleConnection(device.socket);
     await gateway.handleClaim({ studentId: lucasId }, device.socket);
@@ -109,11 +119,46 @@ describe('QuizGateway, evaluation', () => {
     const { socket, emis, participantId } = await seated();
     await gateway.handleStartAttempt({}, socket);
 
-    await gateway.handleNext({}, socket);
+    await gateway.handleNext({ fromQuestionId: 'sq-1' }, socket);
     expect(lastCopy(participantId)?.current?.question.sessionQuestionId).toBe('sq-2');
 
     await gateway.handleShowQuestion({ sessionQuestionId: 'sq-1' }, socket);
     expect(emis.at(-1)).toEqual({ event: 'attempt-refused', payload: { reason: 'GestureNotAllowedError' } });
+  });
+
+  it('refuses a « next » that does not name the question it leaves', async () => {
+    const { socket, emis } = await seated();
+    await gateway.handleStartAttempt({}, socket);
+    await gateway.handleNext({}, socket);
+    expect(emis.at(-1)).toEqual({ event: 'attempt-refused', payload: { reason: 'InvalidGesture' } });
+  });
+
+  /** Independent review of 18/12: at the last question's zero, a bare refusal left the screen on the question. */
+  it('gives the closed copy back when a gesture finds it closed, instead of a bare refusal', async () => {
+    timing = 'per_question';
+    const { socket, emis, participantId } = await seated();
+    await gateway.handleStartAttempt({}, socket);
+    await gateway.handleNext({ fromQuestionId: 'sq-1' }, socket);
+    now = T0 + 60_000;
+
+    await gateway.handleNext({ fromQuestionId: 'sq-2' }, socket);
+
+    expect(lastCopy(participantId)?.closure).toEqual({ kind: 'closed', reason: 'expired' });
+    expect(emis.filter((e) => e.event === 'attempt-refused')).toEqual([]);
+  });
+
+  /** Independent review of 18/12: a question that ran out while the student was away left no way forward. */
+  it('catches a reconnecting student up past a question that ran out while away', async () => {
+    timing = 'per_question';
+    const first = await seated();
+    await gateway.handleStartAttempt({}, first.socket);
+    now = T0 + 30_000;
+    const again = fauxSocket(guest('g-1'));
+
+    await gateway.handleConnection(again.socket);
+
+    const copy = again.emis.filter((e) => e.event === 'attempt').at(-1)?.payload as { current: { question: { sessionQuestionId: string } } | null };
+    expect(copy.current?.question.sessionQuestionId).toBe('sq-2');
   });
 
   it('saves an evaluation answer and says only that it is saved', async () => {
