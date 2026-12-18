@@ -51,15 +51,21 @@ export class EvaluationMessages {
     if (view.closure.kind === 'closed' || first === undefined || view.questions.some((question) => question.seen)) return view;
     return view.allowGoBack
       ? this.navigation.show({ ...holder, sessionQuestionId: first.sessionQuestionId })
-      : this.navigation.next(holder);
+      : this.navigation.next({ ...holder, fromQuestionId: null });
   }
 
   view(holder: CopyHolder): Promise<AttemptView> {
     return this.navigation.view(holder);
   }
 
-  next(holder: CopyHolder): Promise<AttemptView> {
-    return this.navigation.next(holder);
+  /** The question the screen leaves: a double tap names one already left and does nothing. */
+  next(holder: CopyHolder, fromQuestionId: string | null): Promise<AttemptView> {
+    return this.navigation.next({ ...holder, fromQuestionId });
+  }
+
+  /** On a reconnection, a linear copy moves past a question that ran out while the student was away. */
+  catchUp(holder: CopyHolder): Promise<AttemptView> {
+    return this.navigation.catchUp(holder);
   }
 
   show(holder: CopyHolder, sessionQuestionId: string): Promise<AttemptView> {

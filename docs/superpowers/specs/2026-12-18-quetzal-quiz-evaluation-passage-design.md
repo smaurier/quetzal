@@ -158,6 +158,21 @@ on ne reviendrait jamais sur la question marquée.
 Le prix du marqueur sans note : on ne sait pas *pourquoi* l'élève hésitait. Une
 note pourra s'ajouter sans rien casser.
 
+**Complété après la relecture indépendante du 18/12** :
+
+- **« Suivante » nomme la question que l'écran quitte.** Un double appui, ou un
+  message rejoué à la reconnexion, nomme une question déjà quittée et ne fait
+  rien. Sans ce nom, le second appui fermait la question d'après sans réponse,
+  et la confirmation de « Passer » ne protégeait rien.
+- **Une reconnexion rattrape la copie.** En passage linéaire, une question
+  expirée pendant l'absence de l'élève laissait l'écran sans question, sans
+  minuteur et sans bouton : à la reconnexion, la suivante s'ouvre.
+- **Un geste sur une copie close rend la copie close**, et non un refus seul :
+  au zéro de la dernière question, l'écran restait dessus.
+- **Un enregistrement à la fois** : deux saisies rapides pouvaient arriver dans
+  le désordre et laisser l'ancienne valeur. Le navigateur attend l'accusé du
+  précédent et n'envoie que la dernière en attente.
+
 ### E6. Rendre sa copie, et la fin de l'épreuve
 
 La dernière question mène à « Rendre ma copie ». Avec le retour, un récapitulatif
@@ -383,6 +398,11 @@ TDD strict, commits `test:` avant `feat:` (`CLAUDE.md` § 5). En rouge d'abord :
 
 - En temps par question, souffler hors ligne entre deux questions (E4).
 - La clé perdue à la fermeture de l'onglet (E9).
+- Les gestes de navigation (suivante, aller à, marquer, remettre) relisent le
+  porteur du nom sans le verrouiller, au contraire des réponses (E10). Un
+  appareil libéré dans les millisecondes d'un geste pourrait encore ouvrir ou
+  marquer une question de la copie ; il ne peut écrire aucune réponse ni
+  toucher au score (relecture du 18/12).
 - La transaction du client cloisonné, à prouver d'abord (E10).
 - Fixés au plan : le délai de la pause de frappe (E7) et les jalons du minuteur
   global (§ 7).

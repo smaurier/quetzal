@@ -30,10 +30,21 @@ export function EvaluationCopy({ etat }: { etat: QuizSocketState }) {
   const t = useTranslations('module.quiz');
   const phase = phaseCopie(etat);
   const copy = etat.copy;
+  const title = useRef<HTMLHeadingElement | null>(null);
+
+  // Relecture du 18/12 : à la clôture, l'élément qui avait le focus disparaît ; le focus va au titre.
+  useEffect(() => {
+    if (phase === 'closed') title.current?.focus();
+  }, [phase]);
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-3">
-      <h1 className="text-xl font-semibold">{t('copy.title')}</h1>
+      <h1 ref={title} tabIndex={-1} className="text-xl font-semibold">{t('copy.title')}</h1>
+      {/* Montée d'un état à l'autre, seul son texte change : une zone insérée avec son texte n'est pas
+          annoncée par tous les lecteurs d'écran. */}
+      <p role="status" data-testid="copy-closed">
+        {phase === 'closed' ? t(closedKey(copy)) : ''}
+      </p>
       <div role="alert">
         {etat.copyRefusal !== null && <p data-testid="copy-refused">{t(cleDeRefusCopie(etat.copyRefusal))}</p>}
         {etat.refusal !== null && <p data-testid="answer-refused">{t(cleDeRefusCopie(etat.refusal))}</p>}
@@ -41,7 +52,6 @@ export function EvaluationCopy({ etat }: { etat: QuizSocketState }) {
       {phase === 'waiting' && <p data-testid="copy-waiting">{t('copy.waitLaunch')}</p>}
       {phase === 'ready' && <Ready etat={etat} t={t} />}
       {phase === 'writing' && copy !== null && <Writing etat={etat} copy={copy} t={t} />}
-      {phase === 'closed' && <p role="status" data-testid="copy-closed">{t(closedKey(copy))}</p>}
     </div>
   );
 }
@@ -87,7 +97,7 @@ function Writing({ etat, copy, t }: { etat: QuizSocketState; copy: CopieEnCours;
     flush();
     const gesture = gesteAuZero(copy);
     setNotice(t('copy.timeUp'));
-    if (gesture === 'next') etat.suivante();
+    if (gesture === 'next') etat.suivante(currentId);
     if (gesture === 'submit') etat.rendre();
   }
 
@@ -98,6 +108,11 @@ function Writing({ etat, copy, t }: { etat: QuizSocketState; copy: CopieEnCours;
 
   const entry = copy.questions.find((candidate) => candidate.current) ?? null;
   const around = voisines(copy);
+  const inFlight = etat.copyPending;
+  /** A gesture in flight waits for its answer: a second tap must not send it twice. */
+  const once = (gesture: () => void) => () => {
+    if (!inFlight) gesture();
+  };
   const savedHere = etat.saved !== null && etat.saved.sessionQuestionId === currentId;
 
   return (
@@ -135,7 +150,8 @@ function Writing({ etat, copy, t }: { etat: QuizSocketState; copy: CopieEnCours;
               variant="outline"
               className="h-14 w-full text-lg"
               aria-pressed={entry.flagged}
-              onClick={() => etat.marquer(entry.sessionQuestionId, !entry.flagged)}
+              aria-disabled={inFlight}
+              onClick={once(() => etat.marquer(entry.sessionQuestionId, !entry.flagged))}
               data-testid="copy-flag"
             >
               {t('copy.flag')}
@@ -143,13 +159,13 @@ function Writing({ etat, copy, t }: { etat: QuizSocketState; copy: CopieEnCours;
           )}
           <div className="flex gap-3">
             {copy.allowGoBack && around.previous !== null && (
-              <Button variant="outline" className="h-14 flex-1 text-lg" onClick={() => { flush(); etat.allerA(around.previous ?? ''); }} data-testid="copy-previous">
+              <Button variant="outline" className="h-14 flex-1 text-lg" aria-disabled={inFlight} onClick={once(() => { flush(); etat.allerA(around.previous ?? ''); })} data-testid="copy-previous">
                 {t('copy.previous')}
               </Button>
             )}
-            {nextButton(copy, entry, t, {
-              next: () => { flush(); etat.suivante(); },
-              go: (id) => { flush(); etat.allerA(id); },
+            {nextButton(copy, entry, t, inFlight, {
+              next: once(() => { flush(); etat.suivante(currentId); }),
+              go: (id) => once(() => { flush(); etat.allerA(id); })(),
               skip: () => setConfirm('skip'),
               handIn: () => setConfirm('handIn'),
             }, around.next)}
@@ -168,11 +184,18 @@ function Writing({ etat, copy, t }: { etat: QuizSocketState; copy: CopieEnCours;
           body={t('copy.skipBody')}
           confirmLabel={t('copy.skip')}
           cancelLabel={t('copy.cancel')}
-          onConfirm={() => { setConfirm(null); flush(); etat.suivante(); }}
+          onConfirm={once(() => { setConfirm(null); flush(); etat.suivante(currentId); })}
           onCancel={() => setConfirm(null)}
           testId="copy-skip-confirm"
         />
       )}
+      {/* Relecture du 18/12 : une copie ouverte sans question courante garde une issue. */}
+      {confirm === null && current === null && (
+        <Button className="h-14 w-full text-lg" onClick={() => setConfirm('handIn')} data-testid="copy-hand-in">
+          {t('copy.handIn')}
+        </Button>
+      )}
+
       {confirm === 'handIn' && (
         <HandInRecap copy={copy} t={t} onGo={(id) => { setConfirm(null); flush(); etat.allerA(id); }} onConfirm={handIn} onCancel={() => setConfirm(null)} />
       )}
@@ -184,6 +207,7 @@ function nextButton(
   copy: CopieEnCours,
   entry: FriseVue,
   t: Traduire,
+  pending: boolean,
   actions: { next: () => void; go: (id: string) => void; skip: () => void; handIn: () => void },
   nextId: string | null) {
   if (estDerniere(copy)) {
@@ -195,17 +219,17 @@ function nextButton(
   }
   if (copy.allowGoBack) {
     return (
-      <Button className="h-14 flex-1 text-lg" onClick={() => actions.go(nextId ?? '')} data-testid="copy-next">
+      <Button className="h-14 flex-1 text-lg" aria-disabled={pending} onClick={() => actions.go(nextId ?? '')} data-testid="copy-next">
         {t('copy.next')}
       </Button>
     );
   }
   return entry.answered ? (
-    <Button className="h-14 flex-1 text-lg" onClick={actions.next} data-testid="copy-next">
+    <Button className="h-14 flex-1 text-lg" aria-disabled={pending} onClick={actions.next} data-testid="copy-next">
       {t('copy.next')}
     </Button>
   ) : (
-    <Button className="h-14 flex-1 text-lg" onClick={actions.skip} data-testid="copy-skip">
+    <Button className="h-14 flex-1 text-lg" aria-disabled={pending} onClick={actions.skip} data-testid="copy-skip">
       {t('copy.skip')}
     </Button>
   );

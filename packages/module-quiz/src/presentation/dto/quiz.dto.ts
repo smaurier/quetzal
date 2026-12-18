@@ -139,6 +139,11 @@ export const showQuestionMessageSchema = z.object({
   sessionQuestionId: z.string().min(1).max(64),
 });
 
+/** Relecture du 18/12 : la question que l'écran quitte, `null` avant la première. */
+export const nextMessageSchema = z.object({
+  fromQuestionId: z.string().min(1).max(64).nullable(),
+});
+
 /** Spec de l'étape 2, E5 : « à revoir ». */
 export const flagMessageSchema = z.object({
   sessionQuestionId: z.string().min(1).max(64),

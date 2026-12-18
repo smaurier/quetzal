@@ -9,7 +9,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { DomainError, logger, rooms } from '@quetzal/core';
-import { AttemptNotFoundError, SeatNotHeldError } from '../domain/errors.js';
+import { AttemptClosedError, AttemptNotFoundError, SeatNotHeldError } from '../domain/errors.js';
 import type { Server, Socket } from 'socket.io';
 import { AnswerQuestionUseCase } from '../application/answer-question.use-case.js';
 import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
@@ -22,6 +22,7 @@ import {
   claimMessageSchema,
   flagMessageSchema,
   guestDisplayNameSchema,
+  nextMessageSchema,
   resumeMessageSchema,
   showQuestionMessageSchema,
 } from './dto/quiz.dto.js';
@@ -219,8 +220,13 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
   }
 
   @SubscribeMessage('next')
-  async handleNext(@MessageBody() _body: unknown, @ConnectedSocket() client: Socket): Promise<void> {
-    await this.copyGesture(client, (holder) => this.copies.next(holder));
+  async handleNext(@MessageBody() body: unknown, @ConnectedSocket() client: Socket): Promise<void> {
+    const message = nextMessageSchema.safeParse(body);
+    if (!message.success) {
+      client.emit('attempt-refused', { reason: INVALID_GESTURE });
+      return;
+    }
+    await this.copyGesture(client, (holder) => this.copies.next(holder, message.data.fromQuestionId));
   }
 
   @SubscribeMessage('show-question')
@@ -261,6 +267,11 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
         this.cutReleasedDevice(client, data);
         return;
       }
+      // Relecture du 18/12 : un refus nu laissait l'écran sur la question ; la copie close, elle, se lit.
+      if (err instanceof AttemptClosedError) {
+        await this.pushCopy(holder);
+        return;
+      }
       if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: geste de copie en échec');
       client.emit('attempt-refused', { reason: raisonDe(err) });
       return;
@@ -268,12 +279,21 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
     this.broadcaster.attemptChanged(holder.sessionId, holder.participantId, copiePourEleve(view));
   }
 
+  private async pushCopy(holder: CopyHolder): Promise<void> {
+    try {
+      this.broadcaster.attemptChanged(holder.sessionId, holder.participantId, copiePourEleve(await this.copies.view(holder)));
+    } catch (err) {
+      if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: copie illisible');
+    }
+  }
+
   /** The copy, to this socket: a reconnection, a name taken back. A student who never started has none. */
   private async sendCopy(client: Socket, data: SocketData): Promise<void> {
     const holder = holderOf(data);
     if (holder === null) return;
     try {
-      client.emit('attempt', copiePourEleve(await this.copies.view(holder)));
+      // Relecture du 18/12 : une question expirée pendant l'absence laissait l'écran sans issue.
+      client.emit('attempt', copiePourEleve(await this.copies.catchUp(holder)));
     } catch (err) {
       if (err instanceof AttemptNotFoundError) return;
       if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: copie illisible');
