@@ -33,6 +33,7 @@ import {
   SeatNotHeldError,
   RosterInUseError,
   InvalidEvaluationSettingsError,
+  AttemptNotFoundError,
 } from './errors';
 
 /**
@@ -75,6 +76,7 @@ describe('erreurs du domaine quiz', () => {
     new SeatNotHeldError('p-1'),
     new RosterInUseError('la classe r-1'),
     new InvalidEvaluationSettingsError('timing missing'),
+    new AttemptNotFoundError('p-1'),
   ];
 
   it('heritent toutes de DomainError', () => {

@@ -202,3 +202,10 @@ export class InvalidEvaluationSettingsError extends DomainError {
     super(`Réglages d'évaluation refusés : ${reason}`);
   }
 }
+
+/** Spec of step 2: no copy for this participant, or it vanished right after being written. */
+export class AttemptNotFoundError extends DomainError {
+  constructor(participantId: string) {
+    super(`Aucune copie pour le participant ${participantId}`);
+  }
+}

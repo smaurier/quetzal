@@ -489,11 +489,7 @@ export class FakeSessionRepository implements SessionRepository {
 
   async enregistrerReponse(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow | null> {
     // Même ordre que l'adaptateur : l'écriture conditionnelle sur le participant, puis l'unicité.
-    if (!this.participantConnu(answer.participantId)) throw new ParticipantNotFoundError(answer.participantId);
-    if (condition.seatHolder !== null) {
-      const seat = this.sessionOfSeat(answer.participantId)?.seats.find((s) => s.participantId === answer.participantId);
-      if (seat?.holderGuestId !== condition.seatHolder) throw new SeatNotHeldError(answer.participantId);
-    }
+    this.exigerLePorteur(answer.participantId, condition);
     // ⛔ L'unicite est appliquee ICI aussi, parce que la base l'applique. Une
     // doublure plus permissive que la production ferait passer des tests de cas
     // d'usage qui echoueraient en vrai.
@@ -503,6 +499,30 @@ export class FakeSessionRepository implements SessionRepository {
     this.answers.push(ligne);
     this.ajouterAuScore(answer.participantId, answer.points);
     return { ...ligne };
+  }
+
+  async rewriteAnswer(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow> {
+    this.exigerLePorteur(answer.participantId, condition);
+    const index = this.answers.findIndex(
+      (a) => a.sessionQuestionId === answer.sessionQuestionId && a.participantId === answer.participantId);
+    const previous = index === -1 ? undefined : this.answers[index];
+    const ligne: AnswerRow = { ...answer, id: previous?.id ?? nextId('answer') };
+    if (index === -1) this.answers.push(ligne);
+    else this.answers[index] = ligne;
+    this.ajouterAuScore(answer.participantId, answer.points - (previous?.points ?? 0));
+    return { ...ligne };
+  }
+
+  /** Préparation de test, hors port : la séance d'un participant, pour la doublure des copies. */
+  sessionIdOf(participantId: string): string | undefined {
+    return [...this.sessions.values()].find((s) => s.participants.some((p) => p.id === participantId))?.id;
+  }
+
+  private exigerLePorteur(participantId: string, condition: { seatHolder: string | null }): void {
+    if (!this.participantConnu(participantId)) throw new ParticipantNotFoundError(participantId);
+    if (condition.seatHolder === null) return;
+    const seat = this.sessionOfSeat(participantId)?.seats.find((s) => s.participantId === participantId);
+    if (seat?.holderGuestId !== condition.seatHolder) throw new SeatNotHeldError(participantId);
   }
 
   private ajouterAuScore(participantId: string, points: number): void {
