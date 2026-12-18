@@ -223,3 +223,17 @@ export class EvaluationNotRunningError extends DomainError {
     super(`L'évaluation n'est pas en cours (${status})`);
   }
 }
+
+/** Spec of step 2, E6: the copy was handed in, ran out, or the teacher ended the evaluation. */
+export class AttemptClosedError extends DomainError {
+  constructor(reason: string) {
+    super(`La copie est close (${reason})`);
+  }
+}
+
+/** Spec of step 2, E5: a gesture the settings of this evaluation do not offer. */
+export class GestureNotAllowedError extends DomainError {
+  constructor(gesture: string) {
+    super(`Geste refusé par les réglages de l'évaluation : ${gesture}`);
+  }
+}

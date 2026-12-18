@@ -36,6 +36,8 @@ import {
   AttemptNotFoundError,
   NotAnEvaluationError,
   EvaluationNotRunningError,
+  AttemptClosedError,
+  GestureNotAllowedError,
 } from './errors';
 
 /**
@@ -81,6 +83,8 @@ describe('erreurs du domaine quiz', () => {
     new AttemptNotFoundError('p-1'),
     new NotAnEvaluationError('s-1'),
     new EvaluationNotRunningError('ouverte'),
+    new AttemptClosedError('submitted'),
+    new GestureNotAllowedError('next'),
   ];
 
   it('heritent toutes de DomainError', () => {
