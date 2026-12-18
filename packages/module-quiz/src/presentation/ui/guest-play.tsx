@@ -6,6 +6,7 @@ import { Button, Card, Input, Label } from '@quetzal/ui';
 import { labelDuParticipant } from '../../domain/participant-label.js';
 import { sortStudents } from '../../domain/roster-order.js';
 import { Countdown } from './countdown.js';
+import { EvaluationCopy } from './evaluation-copy.js';
 import {
   claimRefusalKey,
   cleDeRefus,
@@ -149,10 +150,26 @@ function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestT
       </div>
     );
   }
+  // Spec de l'étape 2, E9 : le nom est passé à un appareil rechargé ; celui-ci n'en a plus.
+  if (etat.moved) {
+    return (
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-4 p-3">
+        <p role="alert" data-testid="seat-moved">
+          {t('moved')}
+        </p>
+        <Button className="h-14 w-full text-lg" onClick={onRetour} data-testid="join-retry">
+          {t('retry')}
+        </Button>
+      </div>
+    );
+  }
   if (session === null) return <p>{t('connecting')}</p>;
+  if (etat.resuming) return <p role="status" data-testid="resuming">{t('resuming')}</p>;
   if (mustPickName(etat) && session.roster !== null) {
     return <NamePicker roster={session.roster} refusal={claimRefusal} onClaim={claim} />;
   }
+  // Spec de l'étape 2 : en évaluation, chaque élève a sa copie, la salle ne pilote rien.
+  if (session.mode === 'evaluation') return <EvaluationCopy etat={etat} />;
 
   const phase = phaseEleve(etat);
   const moi = session.participants.find((p) => p.id === participantId) ?? null;

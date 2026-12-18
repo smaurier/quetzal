@@ -31,6 +31,13 @@ const CLE_STATUT: Readonly<Record<SessionStatus, string>> = {
   terminee: 'module.quiz.session.stateFinished',
 };
 
+/** Spec de l'étape 2 : un mode court par mode, l'évaluation comprise. */
+const MODE_SHORT = {
+  defi: 'module.quiz.session.modeShortDefi',
+  controle: 'module.quiz.session.modeShortControle',
+  evaluation: 'module.quiz.session.modeShortEvaluation',
+} as const;
+
 export default function BanksPage() {
   const t = useTranslations();
   const [banks, setBanks] = useState<BankSummary[] | null>(null);
@@ -119,7 +126,7 @@ export default function BanksPage() {
               <span>
                 {t('module.quiz.session.listItem', {
                   bank: nomDeBanque(session.deckId),
-                  mode: t(session.mode === 'defi' ? 'module.quiz.session.modeShortDefi' : 'module.quiz.session.modeShortControle'),
+                  mode: t(MODE_SHORT[session.mode]),
                   status: t(CLE_STATUT[session.status]),
                   count: session.participants.length,
                 })}

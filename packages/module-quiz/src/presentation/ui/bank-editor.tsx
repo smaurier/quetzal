@@ -12,6 +12,8 @@ import {
   retirerProposition,
   type RaisonInenregistrable,
 } from './propositions.js';
+import { EVALUATION_QUESTION_TIME_LIMIT_MAX } from '../../domain/evaluation-timings.js';
+import { TIME_LIMIT_MIN } from '../../domain/time-limit.js';
 
 interface Option {
   id: string;
@@ -226,8 +228,9 @@ export default function BankEditor(props: Props) {
             <Input
               id={`quiz-time-${question.id}`}
               type="number"
-              min={3}
-              max={120}
+              // Spec de l'étape 2, E3 : jusqu'aux 30 min d'une évaluation ; le lancement vérifie les bornes du mode.
+              min={TIME_LIMIT_MIN}
+              max={EVALUATION_QUESTION_TIME_LIMIT_MAX}
               value={question.timeLimit ?? ''}
               onChange={(event) =>
                 modifier(question.id, {

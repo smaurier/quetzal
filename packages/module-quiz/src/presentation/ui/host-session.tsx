@@ -65,6 +65,31 @@ export default function HostSession(props: Props) {
   const [renommage, setRenommage] = useState<Record<string, string>>({});
   const [tenantId, setTenantId] = useState<string | null | undefined>(undefined);
   const [qr, setQr] = useState<string | null>(null);
+  // Spec de l'étape 2, E6 : « Terminer » une évaluation dit d'abord combien d'élèves composent encore.
+  const [finishConfirm, setFinishConfirm] = useState<number | null>(null);
+  const finishHeading = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    if (finishConfirm !== null) finishHeading.current?.focus();
+  }, [finishConfirm]);
+
+  async function terminer(): Promise<void> {
+    if (sessionId === undefined) return;
+    if (session?.mode !== 'evaluation' || session.status !== 'en-cours') {
+      await commande('finish');
+      return;
+    }
+    try {
+      const res = await apiClient().apiFetch(`/api/modules/quiz/sessions/${sessionId}/composing`);
+      const body: unknown = res.ok ? await res.json() : null;
+      const count = typeof body === 'object' && body !== null && 'composing' in body && typeof body.composing === 'number'
+        ? body.composing
+        : 0;
+      setFinishConfirm(count);
+    } catch {
+      setErreur('errorGeneric');
+    }
+  }
 
   useEffect(() => {
     let annule = false;
@@ -264,13 +289,38 @@ export default function HostSession(props: Props) {
             variant="outline"
             className="h-14 px-8 text-xl"
             aria-disabled={enVol}
-            onClick={() => void commande('finish')}
+            onClick={() => void terminer()}
             data-testid="finish"
           >
             {t('finish')}
           </Button>
         )}
       </div>
+
+      {finishConfirm !== null && (
+        <section aria-labelledby="quiz-finish-confirm" className="flex flex-col gap-3 rounded border p-4" data-testid="finish-confirm">
+          <h2 id="quiz-finish-confirm" ref={finishHeading} tabIndex={-1} className="text-xl font-semibold">
+            {t('finishConfirmTitle')}
+          </h2>
+          <p data-testid="finish-composing">{t('finishConfirmBody', { count: finishConfirm })}</p>
+          <div className="flex flex-wrap gap-4">
+            <Button
+              size="lg"
+              className="h-14 px-8 text-xl"
+              onClick={() => {
+                setFinishConfirm(null);
+                void commande('finish');
+              }}
+              data-testid="finish-confirm-yes"
+            >
+              {t('finish')}
+            </Button>
+            <Button size="lg" variant="outline" className="h-14 px-8 text-xl" onClick={() => setFinishConfirm(null)} data-testid="finish-confirm-no">
+              {t('finishCancel')}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {/* `data-testid` en plus du rôle : Next pose son propre `role="alert"`
           d'annonce de route, et `getByRole('alert')` en trouverait deux. */}
