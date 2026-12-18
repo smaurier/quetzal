@@ -5,6 +5,7 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import type { Namespace, Server as IoServer, ServerOptions, Socket as ServerSocket } from 'socket.io';
 import { io, type Socket as ClientSocket } from 'socket.io-client';
 import { AnswerQuestionUseCase } from '../application/answer-question.use-case.js';
+import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
 import { JoinSessionUseCase } from '../application/join-session.use-case.js';
 import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
@@ -14,6 +15,7 @@ import {
   FakeSessionRepository,
   sessionOf,
 } from '../application/testing/fake-repositories.js';
+import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
 import { clesProfondes } from './testing/doublures-ws.js';
@@ -66,7 +68,7 @@ describe('QuizGateway (intégration)', () => {
     sessions = new FakeSessionRepository();
     sessions.add(sessionOf({ status: 'en-cours' }));
     const horloge = () => Date.now();
-    const manage = new ManageSessionUseCase(sessions, new FakeQuestionBankRepository());
+    const manage = new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository());
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -77,6 +79,7 @@ describe('QuizGateway (intégration)', () => {
         { provide: AnswerQuestionUseCase, useValue: new AnswerQuestionUseCase(sessions, horloge) },
         { provide: RunQuestionUseCase, useValue: new RunQuestionUseCase(sessions, horloge) },
         { provide: SessionReportUseCase, useValue: new SessionReportUseCase(sessions) },
+        { provide: ClaimStudentUseCase, useValue: new ClaimStudentUseCase(sessions, new FakeRosterRepository()) },
       ],
     }).compile();
 
@@ -126,5 +129,23 @@ describe('QuizGateway (intégration)', () => {
 
     ana.close();
     beto.close();
+  });
+
+  /** Relecture du 17/12 : la coupure n'était prouvée que sur un faux serveur. Ici, un vrai client dans sa sous-salle. */
+  it('prévient puis coupe, sur un vrai serveur, l appareil dont le nom est libéré', async () => {
+    const ana = connecter('jeton-ana');
+    const etatAna = await new Promise<Etat>((resolve) => ana.once('state', resolve));
+    const released = new Promise<void>((resolve) => ana.once('seat-released', () => resolve()));
+    const disconnected = new Promise<string>((resolve) => ana.once('disconnect', resolve));
+
+    await app.get(QuizBroadcaster).studentReleased('session-1', etatAna.participantId, 'g-someone-else');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(ana.connected, 'une libération qui nomme un autre porteur ne touche pas cet appareil').toBe(true);
+
+    await app.get(QuizBroadcaster).studentReleased('session-1', etatAna.participantId, 'g-ana');
+
+    await released;
+    expect(await disconnected).toBe('io server disconnect');
+    ana.close();
   });
 });

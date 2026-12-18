@@ -26,6 +26,7 @@ function session(partiel: Partial<SessionVue> = {}): SessionVue {
     joinCode: 'ABC123',
     questionCount: 3,
     participants: [],
+    roster: null,
     ...partiel,
   };
 }
@@ -240,5 +241,15 @@ describe('adresseDEntree', () => {
     expect(adresseDEntree({ origin: 'https://q.test', sessionId: 's 1', tenantId: 'a&b=c' })).toBe(
       'https://q.test/j/quiz/s%201?tenantId=a%26b%3Dc',
     );
+  });
+});
+
+describe('adresseDEntree, séance liée à une classe', () => {
+  /** Spec liste de classe, L6 : l'indice épargne à l'élève un champ « ton nom » inutile. */
+  it('porte roster=1 pour une séance liée, et seulement elle', () => {
+    const linked = adresseDEntree({ origin: 'https://q.test', sessionId: 's1', tenantId: 't-1', withRoster: true });
+    const plain = adresseDEntree({ origin: 'https://q.test', sessionId: 's1', tenantId: 't-1', withRoster: false });
+    expect(new URL(linked ?? '').searchParams.get('roster')).toBe('1');
+    expect(new URL(plain ?? '').searchParams.has('roster')).toBe(false);
   });
 });

@@ -21,7 +21,36 @@ export type CleEleve =
   | 'alreadyAnswered'
   | 'teamAlreadyAnswered'
   | 'closed'
-  | 'invalidAnswer';
+  | 'invalidAnswer'
+  | 'claim.taken'
+  | 'claim.alreadySeated'
+  | 'claim.unknown'
+  | 'claim.failed';
+
+/** Spec liste de classe, L6 : un appareil sans place, dans une séance liée, choisit son nom. */
+export function mustPickName(etat: Pick<EtatQuiz, 'session' | 'participantId' | 'released'>): boolean {
+  return etat.session !== null && etat.session.roster !== null && etat.participantId === null && !etat.released;
+}
+
+export function claimRefusalKey(reason: string): CleEleve {
+  switch (reason) {
+    case 'StudentAlreadyHeldError':
+      return 'claim.taken';
+    case 'GuestAlreadySeatedError':
+      return 'claim.alreadySeated';
+    case 'StudentNotInRosterError':
+      return 'claim.unknown';
+    case 'SessionClosedToJoinError':
+      return 'error.notOpen';
+    default:
+      return 'claim.failed';
+  }
+}
+
+/** The QR of a linked session carries `roster=1`: the entry screen then asks no name to type. */
+export function rosterHint(search: string): boolean {
+  return new URLSearchParams(search).get('roster') === '1';
+}
 
 /** La passerelle envoie le NOM de la classe d'erreur : il ne s'affiche jamais tel quel. */
 export function cleErreurDEntree(raison: string): CleEleve {

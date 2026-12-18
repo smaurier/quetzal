@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ParticipantIndexTakenError,
+  RosterSessionNeedsClaimError,
   SessionClosedToJoinError,
   SessionNotFoundError,
 } from '../domain/errors.js';
@@ -317,5 +318,65 @@ describe('JoinSessionUseCase', () => {
         useCase.execute({ sessionId: 'session-1', guestId: 'g-1', displayName: 'Ana' })).rejects.toBe(sessions.panne);
       expect(sessions.appels).toBe(1);
     });
+  });
+});
+
+describe('JoinSessionUseCase, séance liée à une classe', () => {
+  const lucasSeat = { participantId: 'participant-lucas', studentId: 'student-lucas', holderGuestId: 'guest-1' };
+  const lucas: Participant = {
+    id: 'participant-lucas',
+    participantIndex: 1,
+    name: null,
+    score: 0,
+    memberNames: ['Lucas M.'],
+    joinedAt: new Date('2026-12-17T08:00:00Z'),
+  };
+
+  it('place l invité d une séance sans classe comme avant', async () => {
+    const { sessions, useCase } = build();
+    sessions.add(sessionOf({ id: 'session-1', status: 'ouverte', participants: [] }));
+
+    const entry = await useCase.enter({ sessionId: 'session-1', guestId: 'guest-1', displayName: 'Ana' });
+
+    expect(entry.kind).toBe('placed');
+    expect((await sessions.findById('session-1'))?.participants).toHaveLength(1);
+  });
+
+  it('laisse l invité d une séance liée en attente de son nom, sans le placer', async () => {
+    const { sessions, useCase } = build();
+    sessions.add(sessionOf({ id: 'session-1', rosterId: 'roster-1', status: 'ouverte', participants: [] }));
+
+    const entry = await useCase.enter({ sessionId: 'session-1', guestId: 'guest-1', displayName: 'Invité' });
+
+    expect(entry).toEqual({ kind: 'awaiting-claim' });
+    expect((await sessions.findById('session-1'))?.participants).toEqual([]);
+  });
+
+  it('rend sa place à l appareil qui tient déjà un nom, même séance terminée', async () => {
+    const { sessions, useCase } = build();
+    sessions.add(sessionOf({ id: 'session-1', rosterId: 'roster-1', status: 'terminee', participants: [lucas], seats: [lucasSeat] }));
+
+    const entry = await useCase.enter({ sessionId: 'session-1', guestId: 'guest-1', displayName: 'Invité' });
+
+    expect(entry).toEqual({ kind: 'placed', place: { participantId: 'participant-lucas', participantIndex: 1, retour: true } });
+  });
+
+  it('ferme une séance liée terminée à un appareil sans nom', async () => {
+    const { sessions, useCase } = build();
+    sessions.add(sessionOf({ id: 'session-1', rosterId: 'roster-1', status: 'terminee', participants: [lucas], seats: [lucasSeat] }));
+
+    await expect(useCase.enter({ sessionId: 'session-1', guestId: 'guest-2', displayName: 'Invité' })).rejects.toThrow(
+      SessionClosedToJoinError,
+    );
+  });
+
+  it('refuse de placer un invité anonyme dans une séance liée par l ancien chemin', async () => {
+    const { sessions, useCase } = build();
+    sessions.add(sessionOf({ id: 'session-1', rosterId: 'roster-1', status: 'ouverte', participants: [] }));
+
+    await expect(useCase.execute({ sessionId: 'session-1', guestId: 'guest-1', displayName: 'Invité' })).rejects.toThrow(
+      RosterSessionNeedsClaimError,
+    );
+    expect((await sessions.findById('session-1'))?.participants).toEqual([]);
   });
 });

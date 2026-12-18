@@ -8,6 +8,7 @@ import {
   frozenQuestionOf,
   sessionOf,
 } from '../application/testing/fake-repositories.js';
+import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { clesProfondes, fakeServer } from './testing/doublures-ws.js';
 import type { AnswerRow } from '../domain/ports/session.repository.js';
@@ -17,7 +18,7 @@ const T0 = 1_700_000_000_000;
 function monter() {
   const sessions = new FakeSessionRepository();
   const diffuseur = new QuizBroadcaster(
-    new ManageSessionUseCase(sessions, new FakeQuestionBankRepository()),
+    new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
     new SessionReportUseCase(sessions));
   const { emis, server } = fakeServer();
   diffuseur.attach(server);
@@ -157,7 +158,7 @@ describe('QuizBroadcaster, course entre deux lectures', () => {
   it('ne fait jamais baisser un score quand une reponse arrive pendant la diffusion', async () => {
     const sessions = new SessionsAvecReponseEnVol();
     const diffuseur = new QuizBroadcaster(
-      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository()),
+      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
       new SessionReportUseCase(sessions));
     const { emis, server } = fakeServer();
     diffuseur.attach(server);
@@ -187,7 +188,7 @@ describe('QuizBroadcaster, une diffusion qui echoue', () => {
     const sessions = new FakeSessionRepository();
     sessions.add(sessionOf({ status: 'en-cours' }));
     const diffuseur = new QuizBroadcaster(
-      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository()),
+      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
       new SessionReportUseCase(sessions));
     diffuseur.attach(fakeServer({ casse: () => true }).server);
 
@@ -282,7 +283,7 @@ describe('QuizBroadcaster, sans serveur', () => {
   it('n emet rien et ne leve pas quand le serveur n est pas attache', async () => {
     const sessions = new FakeSessionRepository();
     const diffuseur = new QuizBroadcaster(
-      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository()),
+      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
       new SessionReportUseCase(sessions));
 
     await expect(diffuseur.questionOpened('session-1', frozenQuestionOf(1))).resolves.toBeUndefined();

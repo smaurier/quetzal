@@ -8,6 +8,7 @@ import {
   NoQuestionOpenError,
   ParticipantNotFoundError,
   QuestionNotFoundError,
+  SeatNotHeldError,
   SessionNotFoundError,
 } from '../domain/errors.js';
 import type { FrozenQuestion, Session } from '../domain/ports/session.repository.js';
@@ -533,5 +534,48 @@ describe('AnswerQuestionUseCase, mode saisie', () => {
 
     expect(r.isCorrect).toBe(false);
     expect(r.points).toBe(0);
+  });
+});
+
+/**
+ * Relecture indépendante du 17/12 : entre l'écriture d'un siège et l'entrée de la socket dans sa
+ * sous-salle, une libération ne coupe pas l'appareil. Seule une vérification ICI tient, quelle que
+ * soit la course : dans une séance liée, ne répond que l'appareil qui tient le nom.
+ */
+describe('AnswerQuestionUseCase, séance liée à une classe', () => {
+  function rosterSession(holderGuestId: string | null): Session {
+    return sessionOf({
+      status: 'en-cours',
+      mode: 'controle',
+      rosterId: 'roster-1',
+      questions: [q1Ouverte({ deadlineAt: null, timeLimitResolved: null })],
+      participants: [DEUX_PARTICIPANTS[0]!],
+      seats: [{ participantId: 'p-1', studentId: 'student-lucas', holderGuestId }],
+    });
+  }
+
+  function answer(sessions: FakeSessionRepository, guestId: string) {
+    return new AnswerQuestionUseCase(sessions, () => T0 + 1_000).execute({
+      sessionId: 'session-1', sessionQuestionId: 'sq-1', participantId: 'p-1', guestId, optionId: 'o-juste-1',
+    });
+  }
+
+  it('accepte la réponse de l appareil qui tient le nom', async () => {
+    const sessions = new FakeSessionRepository();
+    sessions.add(rosterSession('g-1'));
+    await expect(answer(sessions, 'g-1')).resolves.toMatchObject({ isCorrect: true });
+  });
+
+  it('refuse, sans rien écrire, la réponse d un appareil qui ne tient plus le nom', async () => {
+    const sessions = new FakeSessionRepository();
+    sessions.add(rosterSession('g-new'));
+    await expect(answer(sessions, 'g-old')).rejects.toThrow(SeatNotHeldError);
+    expect(await sessions.answersFor('sq-1')).toHaveLength(0);
+  });
+
+  it('refuse la réponse portée par un nom libéré', async () => {
+    const sessions = new FakeSessionRepository();
+    sessions.add(rosterSession(null));
+    await expect(answer(sessions, 'g-old')).rejects.toThrow(SeatNotHeldError);
   });
 });

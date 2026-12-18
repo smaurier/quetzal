@@ -35,6 +35,13 @@ export interface ParticipantVue {
   memberNames: readonly string[];
 }
 
+/** Spec liste de classe, L6 : le nom d'un élève de la classe, et s'il est pris. */
+export interface RosterSeatVue {
+  studentId: string;
+  display: string;
+  taken: boolean;
+}
+
 /** La forme de `etatPourLaSalle`. */
 export interface SessionVue {
   id: string;
@@ -43,6 +50,8 @@ export interface SessionVue {
   joinCode: string;
   questionCount: number;
   participants: readonly ParticipantVue[];
+  /** `null` : une séance sans classe, où chacun tape son nom. */
+  roster: readonly RosterSeatVue[] | null;
 }
 
 export interface FermetureVue {
@@ -72,6 +81,9 @@ export interface EtatQuiz {
   refusal: string | null;
   finished: FinVue | null;
   error: string | null;
+  claimRefusal: string | null;
+  /** L'enseignante a libéré le nom que cet appareil tenait (L7). */
+  released: boolean;
 }
 
 export const ETAT_INITIAL: EtatQuiz = {
@@ -83,6 +95,8 @@ export const ETAT_INITIAL: EtatQuiz = {
   refusal: null,
   finished: null,
   error: null,
+  claimRefusal: null,
+  released: false,
 };
 
 export type EvenementQuiz =
@@ -105,7 +119,11 @@ export type EvenementQuiz =
   | { type: 'answer-refused'; payload: { reason: string } }
   /** Local : la réponse vient de partir, ce qui concernait l'envoi d'avant ne vaut plus. */
   | { type: 'answer-sent' }
-  | { type: 'join-failed'; payload: { reason: string } };
+  | { type: 'join-failed'; payload: { reason: string } }
+  | { type: 'claim-refused'; payload: { reason: string } }
+  /** Local : le choix vient de partir, le refus d'avant ne vaut plus. */
+  | { type: 'claim-sent' }
+  | { type: 'seat-released' };
 
 /**
  * ⛔ D8 : ce zéro déclenche la fermeture. Il ne se calcule QUE depuis des
@@ -136,6 +154,8 @@ export function reduireQuiz(etat: EtatQuiz, evenement: EvenementQuiz): EtatQuiz 
         result: memeQuestion ? etat.result : null,
         refusal: memeQuestion ? etat.refusal : null,
         error: null,
+        claimRefusal: participantId === null ? etat.claimRefusal : null,
+        released: participantId === null ? etat.released : false,
       };
     }
     case 'session-changed':
@@ -165,6 +185,12 @@ export function reduireQuiz(etat: EtatQuiz, evenement: EvenementQuiz): EtatQuiz 
       return { ...etat, result: null, refusal: null };
     case 'join-failed':
       return { ...etat, error: evenement.payload.reason };
+    case 'claim-refused':
+      return { ...etat, claimRefusal: evenement.payload.reason };
+    case 'claim-sent':
+      return { ...etat, claimRefusal: null };
+    case 'seat-released':
+      return { ...etat, released: true, participantId: null };
   }
 }
 

@@ -112,3 +112,86 @@ export class InvalidAnswerError extends DomainError {
     super(`Réponse irrecevable : ${raison}`);
   }
 }
+
+export class InvalidStudentNameError extends DomainError {
+  constructor(raison: string) {
+    super(`Nom d'élève invalide : ${raison}`);
+  }
+}
+
+export class InvalidExtraTimeError extends DomainError {
+  constructor(raison: string) {
+    super(`Aménagement de temps invalide : ${raison}`);
+  }
+}
+
+export class RosterNotFoundError extends DomainError {
+  constructor(rosterId: string) {
+    super(`Classe introuvable : ${rosterId}`);
+  }
+}
+
+export class StudentNotFoundError extends DomainError {
+  constructor(studentId: string) {
+    super(`Élève introuvable : ${studentId}`);
+  }
+}
+
+/** Spec L3 : deux noms que l'écran de l'élève ne distingue pas. */
+export class StudentNameTakenError extends DomainError {
+  constructor(display: string) {
+    super(`Un élève de cette classe s'appelle déjà ${display}`);
+  }
+}
+
+export class RosterFullError extends DomainError {
+  constructor(max: number) {
+    super(`Une classe compte ${String(max)} élèves au plus`);
+  }
+}
+
+export class StudentNotInRosterError extends DomainError {
+  constructor(studentId: string) {
+    super(`L'élève ${studentId} n'est pas dans la classe de cette séance`);
+  }
+}
+
+/** Spec L7 : refusé, jamais repris ; c'est l'enseignante qui libère un nom. */
+export class StudentAlreadyHeldError extends DomainError {
+  constructor(studentId: string) {
+    super(`Le nom de l'élève ${studentId} est déjà pris dans cette séance`);
+  }
+}
+
+export class GuestAlreadySeatedError extends DomainError {
+  constructor(studentId: string) {
+    super(`Cet appareil tient déjà un nom, il ne peut pas prendre celui de l'élève ${studentId}`);
+  }
+}
+
+/** Rien ne place un invité anonyme dans une séance liée à une classe : il choisit son nom. */
+export class RosterSessionNeedsClaimError extends DomainError {
+  constructor(sessionId: string) {
+    super(`La séance ${sessionId} est liée à une classe : l'élève choisit son nom`);
+  }
+}
+
+export class SessionWithoutRosterError extends DomainError {
+  constructor(sessionId: string) {
+    super(`La séance ${sessionId} n'est liée à aucune classe`);
+  }
+}
+
+/** Spec liste de classe, L7 : dans une séance liée, seul l'appareil qui tient le nom répond. */
+export class SeatNotHeldError extends DomainError {
+  constructor(participantId: string) {
+    super(`Cet appareil ne tient plus le nom du participant ${participantId}`);
+  }
+}
+
+/** Relecture du 17/12 : pas de suppression tant qu'une séance non terminée s'en sert, brouillon compris. */
+export class RosterInUseError extends DomainError {
+  constructor(target: string) {
+    super(`Une séance non terminée se sert de ${target} : la terminer ou la supprimer d'abord`);
+  }
+}

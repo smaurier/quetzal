@@ -5,6 +5,7 @@ import { ManageSessionUseCase } from '../application/manage-session.use-case.js'
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
 import { FinishSessionUseCase } from '../application/finish-session.use-case.js';
 import { SessionReportUseCase } from '../application/session-report.use-case.js';
+import { ReleaseStudentUseCase } from '../application/release-student.use-case.js';
 import {
   FakeQuestionBankRepository,
   FakeSessionRepository,
@@ -12,6 +13,7 @@ import {
   frozenQuestionOf,
   sessionOf,
 } from '../application/testing/fake-repositories.js';
+import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { rooms } from '@quetzal/core';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { SessionController } from './session.controller.js';
@@ -48,7 +50,7 @@ describe('SessionController, par HTTP', () => {
     sessions = new FakeSessionRepository();
     banques = new FakeQuestionBankRepository();
     const horloge = () => T0;
-    const manage = new ManageSessionUseCase(sessions, banques);
+    const manage = new ManageSessionUseCase(sessions, banques, new FakeRosterRepository());
     const diffuseur = new QuizBroadcaster(manage, new SessionReportUseCase(sessions));
     const serveur = fakeServer({ casse: (event) => emissionsCassees.has(event) });
     diffuseur.attach(serveur.server);
@@ -60,6 +62,7 @@ describe('SessionController, par HTTP', () => {
         { provide: RunQuestionUseCase, useValue: new RunQuestionUseCase(sessions, horloge) },
         { provide: FinishSessionUseCase, useValue: new FinishSessionUseCase(sessions, horloge) },
         { provide: SessionReportUseCase, useValue: new SessionReportUseCase(sessions) },
+        { provide: ReleaseStudentUseCase, useValue: new ReleaseStudentUseCase(sessions) },
         { provide: QuizBroadcaster, useValue: diffuseur },
       ],
     }).compile();

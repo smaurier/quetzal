@@ -8,8 +8,10 @@ import {
   InvalidQuestionShapeError,
   JoinCodeAlreadyUsedError,
   ParticipantIndexTakenError,
+  GuestAlreadySeatedError,
   ParticipantNotFoundError,
   SessionNotFoundError,
+  StudentAlreadyHeldError,
 } from '../domain/errors.js';
 import type { QuestionOption } from '../domain/ports/question-bank.repository.js';
 import type {
@@ -19,6 +21,7 @@ import type {
   Participant,
   Session,
   SessionRepository,
+  StudentSeat,
 } from '../domain/ports/session.repository.js';
 import type { SessionStatus } from '../domain/session-status.js';
 
@@ -76,6 +79,7 @@ const COLONNES_REPONSE = {
 interface LigneMembre { guestId: string; displayName: string }
 interface LigneParticipant {
   id: string; participantIndex: number; name: string | null; score: number;
+  studentId: string | null; holderGuestId: string | null;
   createdAt: Date;
   members: LigneMembre[];
 }
@@ -88,7 +92,7 @@ interface LigneQuestion {
   openedAt: Date | null; deadlineAt: Date | null; closedAt: Date | null;
 }
 export interface LigneSession {
-  id: string; deckId: string | null; mode: string; status: string;
+  id: string; deckId: string | null; rosterId: string | null; mode: string; status: string;
   maxParticipants: number; joinCode: string;
   defaultTimeLimit: number | null; guestLocale: string | null;
   questions: LigneQuestion[]; participants: LigneParticipant[];
@@ -159,6 +163,12 @@ function lireParticipant(ligne: LigneParticipant): Participant {
   };
 }
 
+function seatsOf(participants: readonly LigneParticipant[]): StudentSeat[] {
+  return [...participants]
+    .sort((a, b) => a.participantIndex - b.participantIndex)
+    .flatMap((p) => (p.studentId === null ? [] : [{ participantId: p.id, studentId: p.studentId, holderGuestId: p.holderGuestId }]));
+}
+
 function ligneFigee(q: Omit<FrozenQuestion, 'id'>) {
   return {
     id: newId(),
@@ -186,6 +196,8 @@ export function lireSession(ligne: LigneSession): Session {
   return {
     id: ligne.id,
     deckId: ligne.deckId,
+    rosterId: ligne.rosterId,
+    seats: seatsOf(ligne.participants),
     mode: ligne.mode,
     status: ligne.status,
     maxParticipants: ligne.maxParticipants,
@@ -230,10 +242,10 @@ export class PrismaSessionRepository implements SessionRepository {
         findFirst(args: unknown): Promise<LigneParticipant | null>;
         create(args: unknown): Promise<LigneParticipant>;
         update(args: unknown): Promise<{ answers: AnswerRow[] }>;
-        updateMany(args: unknown): Promise<unknown>;
+        updateMany(args: unknown): Promise<{ count: number }>;
       };
       quiz_Answer: { findMany(args: unknown): Promise<AnswerRow[]> };
-      quiz_Member: { create(args: unknown): Promise<unknown> };
+      quiz_Member: { create(args: unknown): Promise<unknown>; deleteMany(args: unknown): Promise<unknown> };
     };
   }
 
@@ -255,6 +267,7 @@ export class PrismaSessionRepository implements SessionRepository {
     guestLocale: string | null;
     joinCode: string;
     createdBy: string;
+    rosterId?: string;
   }): Promise<Session> {
     const id = newId();
     try {
@@ -282,6 +295,7 @@ export class PrismaSessionRepository implements SessionRepository {
         guestLocale: input.guestLocale,
         joinCode: input.joinCode,
         createdBy: input.createdBy,
+        rosterId: input.rosterId ?? null,
       },
     });
   }
@@ -393,6 +407,78 @@ export class PrismaSessionRepository implements SessionRepository {
       }
       throw err;
     }
+  }
+
+  async seatStudent(input: {
+    sessionId: string;
+    participantIndex: number;
+    studentId: string;
+    guestId: string;
+    displayName: string;
+  }): Promise<Participant> {
+    try {
+      const ligne = await this.prisma.quiz_Participant.create({
+        data: {
+          id: newId(),
+          sessionId: input.sessionId,
+          participantIndex: input.participantIndex,
+          studentId: input.studentId,
+          holderGuestId: input.guestId,
+          members: {
+            create: { id: newId(), guestId: input.guestId, displayName: input.displayName },
+          },
+        },
+        include: { members: { orderBy: PAR_ARRIVEE } },
+      });
+      return lireParticipant(ligne);
+    } catch (err) {
+      if (violeLUnicite(err, 'sessionId', 'studentId')) throw new StudentAlreadyHeldError(input.studentId);
+      if (violeLUnicite(err, 'sessionId', 'holderGuestId')) throw new GuestAlreadySeatedError(input.studentId);
+      if (violeLUnicite(err, 'sessionId', 'participantIndex')) throw new ParticipantIndexTakenError(input.participantIndex);
+      throw err;
+    }
+  }
+
+  /**
+   * ⛔ The conditional write IS the lock: of two devices taking a released name at once, the database
+   * lets one `holderGuestId: null` match. The member follows, for `findParticipantByGuest`.
+   */
+  async takeStudentSeat(input: { participantId: string; guestId: string; displayName: string }): Promise<boolean> {
+    let count: number;
+    try {
+      ({ count } = await this.prisma.quiz_Participant.updateMany({
+        where: { id: input.participantId, holderGuestId: null, studentId: { not: null } },
+        data: { holderGuestId: input.guestId },
+      }));
+    } catch (err) {
+      if (violeLUnicite(err, 'sessionId', 'holderGuestId')) throw new GuestAlreadySeatedError(input.participantId);
+      throw err;
+    }
+    if (count === 0) return false;
+    // A release cut between its two writes leaves the former holder's member: the same device taking
+    // the name back would otherwise hit `@@unique([participantId, guestId, tenantId])`.
+    await this.prisma.quiz_Member.deleteMany({ where: { participantId: input.participantId, guestId: input.guestId } });
+    await this.prisma.quiz_Member.create({
+      data: { id: newId(), participantId: input.participantId, guestId: input.guestId, displayName: input.displayName },
+    });
+    return true;
+  }
+
+  /**
+   * ⛔ Conditional on the holder that was read: a stale release (a double click) matches nothing once
+   * the name changed hands. Only that holder's member goes, never the new device's. The holder is
+   * emptied BEFORE: should the second write fail, `JoinSessionUseCase.enter` already keeps it out.
+   */
+  async releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean> {
+    const { count } = await this.prisma.quiz_Participant.updateMany({
+      where: { id: input.participantId, holderGuestId: input.holderGuestId, studentId: { not: null } },
+      data: { holderGuestId: null },
+    });
+    if (count === 0) return false;
+    await this.prisma.quiz_Member.deleteMany({
+      where: { participantId: input.participantId, guestId: input.holderGuestId },
+    });
+    return true;
   }
 
   /** Le membre hérite le `tenantId` par l'extension de cloisonnement (premier niveau). */

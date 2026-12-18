@@ -13,6 +13,7 @@ import {
 import { getCurrentTenant } from '@quetzal/core';
 import { FinishSessionUseCase } from '../application/finish-session.use-case.js';
 import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
+import { ReleaseStudentUseCase } from '../application/release-student.use-case.js';
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
 import { SessionReportUseCase } from '../application/session-report.use-case.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
@@ -34,7 +35,8 @@ export class SessionController {
     @Inject(RunQuestionUseCase) private readonly questions: RunQuestionUseCase,
     @Inject(FinishSessionUseCase) private readonly finish: FinishSessionUseCase,
     @Inject(SessionReportUseCase) private readonly report: SessionReportUseCase,
-    @Inject(QuizBroadcaster) private readonly broadcaster: QuizBroadcaster) {}
+    @Inject(QuizBroadcaster) private readonly broadcaster: QuizBroadcaster,
+    @Inject(ReleaseStudentUseCase) private readonly releaseStudent: ReleaseStudentUseCase) {}
 
   @Get()
   async list() {
@@ -69,8 +71,23 @@ export class SessionController {
       maxParticipants: parsed.data.maxParticipants,
       defaultTimeLimit: parsed.data.defaultTimeLimit,
       guestLocale: parsed.data.guestLocale ?? null,
+      ...(parsed.data.rosterId === undefined ? {} : { rosterId: parsed.data.rosterId }),
       createdBy: userId,
     });
+  }
+
+  /**
+   * Spec L7: the device that held the name is told, then cut off, before the room hears of it: an
+   * answer is not checked against membership again, so it would keep answering for the student.
+   */
+  @Post(':id/students/:studentId/release')
+  async release(@Param('id') id: string, @Param('studentId') studentId: string) {
+    const released = await this.releaseStudent.execute({ sessionId: id, studentId });
+    if (released !== null) {
+      await this.broadcaster.studentReleased(id, released.participantId, released.holderGuestId);
+      await this.broadcaster.sessionChanged(id);
+    }
+    return { released: released !== null };
   }
 
   @Post(':id/open')

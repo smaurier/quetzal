@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { rooms } from '@quetzal/core';
 import { AnswerQuestionUseCase } from '../application/answer-question.use-case.js';
+import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
 import { JoinSessionUseCase } from '../application/join-session.use-case.js';
 import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
@@ -11,6 +12,7 @@ import {
   frozenQuestionOf,
   sessionOf,
 } from '../application/testing/fake-repositories.js';
+import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import type { AnswerRow, NewAnswer } from '../domain/ports/session.repository.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
@@ -33,7 +35,7 @@ function monter(options: {
 } = {}) {
   const sessions = options.sessions ?? new FakeSessionRepository();
   const horloge = () => options.maintenant ?? T0 + 2_000;
-  const manage = new ManageSessionUseCase(sessions, new FakeQuestionBankRepository());
+  const manage = new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository());
   const diffuseur = new QuizBroadcaster(manage, new SessionReportUseCase(sessions));
   const { emis, server } = fakeServer(options.casse === undefined ? {} : { casse: options.casse });
   const passerelle = new QuizGateway(
@@ -41,7 +43,8 @@ function monter(options: {
     new AnswerQuestionUseCase(sessions, horloge),
     new RunQuestionUseCase(sessions, horloge),
     manage,
-    diffuseur);
+    diffuseur,
+    new ClaimStudentUseCase(sessions, new FakeRosterRepository()));
   passerelle.afterInit(server);
   return { sessions, passerelle, emis };
 }
@@ -373,14 +376,15 @@ describe('QuizGateway, attachement', () => {
   it('donne le serveur au diffuseur des l initialisation', async () => {
     const sessions = new FakeSessionRepository();
     const diffuseur = new QuizBroadcaster(
-      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository()),
+      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
       new SessionReportUseCase(sessions));
     const passerelle = new QuizGateway(
       new JoinSessionUseCase(sessions),
       new AnswerQuestionUseCase(sessions, () => T0),
       new RunQuestionUseCase(sessions, () => T0),
-      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository()),
-      diffuseur);
+      new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
+      diffuseur,
+      new ClaimStudentUseCase(sessions, new FakeRosterRepository()));
     const { emis, server } = fakeServer();
 
     passerelle.afterInit(server);

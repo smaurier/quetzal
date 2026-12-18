@@ -45,7 +45,19 @@ export const manifest: QuetzalModuleManifest = {
     'http:POST /api/modules/quiz/sessions/:id/finish': ['owner', 'creator'],
     'http:PATCH /api/modules/quiz/sessions/:id/participants/:participantId': ['owner', 'creator'],
     'http:DELETE /api/modules/quiz/sessions/:id': ['owner', 'creator'],
+    'http:POST /api/modules/quiz/sessions/:id/students/:studentId/release': ['owner', 'creator'],
+    // Une classe est une liste d'élèves, et leurs aménagements : gestes d'enseignante seulement.
+    'http:GET /api/modules/quiz/rosters': ['owner', 'creator'],
+    'http:POST /api/modules/quiz/rosters': ['owner', 'creator'],
+    'http:GET /api/modules/quiz/rosters/:id': ['owner', 'creator'],
+    'http:PATCH /api/modules/quiz/rosters/:id': ['owner', 'creator'],
+    'http:DELETE /api/modules/quiz/rosters/:id': ['owner', 'creator'],
+    'http:POST /api/modules/quiz/rosters/:id/students': ['owner', 'creator'],
+    'http:PATCH /api/modules/quiz/rosters/:id/students/:studentId': ['owner', 'creator'],
+    'http:DELETE /api/modules/quiz/rosters/:id/students/:studentId': ['owner', 'creator'],
     'ws:answer': ['guest', 'learner'],
+    // Spec liste de classe, L6 : seul un invité choisit son nom ; un compte n'a pas de place à prendre.
+    'ws:claim': ['guest'],
   },
   guestAccess: {
     enabled: true,

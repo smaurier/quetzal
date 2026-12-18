@@ -76,3 +76,20 @@ describe('lireNouvelleSeance', () => {
     });
   });
 });
+
+describe('lireNouvelleSeance, séance liée à une classe', () => {
+  const saisie = { mode: 'controle', maxParticipants: '', defaultTimeLimit: '' } as const;
+
+  /** Spec L5 : un élève, un participant ; le plafond est celui d'une classe, pas un choix. */
+  it('envoie la classe choisie, au plafond d une classe, sans lire le nombre de participants', () => {
+    expect(lireNouvelleSeance('bank-1', { ...saisie, rosterId: 'roster-1' })).toEqual({
+      ok: true,
+      corps: { deckId: 'bank-1', mode: 'controle', maxParticipants: PARTICIPANTS_MAX, defaultTimeLimit: null, rosterId: 'roster-1' },
+    });
+  });
+
+  it('n envoie aucune classe quand on n en choisit pas', () => {
+    const lecture = lireNouvelleSeance('bank-1', { ...saisie, maxParticipants: '30', rosterId: '' });
+    expect(lecture.ok && 'rosterId' in lecture.corps).toBe(false);
+  });
+});

@@ -38,7 +38,7 @@ export function questionPourLaSalle(question: FrozenQuestion) {
  * ouverte, le score est celui d'AVANT elle (`scoresVisibles`) : un score qui
  * bouge dit qui a déjà répondu juste, donc sur qui copier.
  */
-export function etatPourLaSalle({ session, scoresVisibles }: VueDeSalle) {
+export function etatPourLaSalle({ session, scoresVisibles, roster }: VueDeSalle) {
   return {
     id: session.id,
     status: session.status,
@@ -52,6 +52,8 @@ export function etatPourLaSalle({ session, scoresVisibles }: VueDeSalle) {
       score: scoresVisibles.get(p.id) ?? 0,
       memberNames: p.memberNames,
     })),
+    // ⛔ Liste blanche : la vue ne doit jamais faire passer l'aménagement d'un élève à la salle.
+    roster: roster === null ? null : roster.map(({ studentId, display, taken }) => ({ studentId, display, taken })),
   };
 }
 
@@ -151,5 +153,28 @@ export class QuizBroadcaster {
 
   answerRefused(sessionId: string, participantId: string, reason: string): void {
     this.emit(this.participantRoom(sessionId, participantId), 'answer-refused', { reason });
+  }
+
+  /**
+   * Tells and cuts the former holder's sockets only: a device that took the name back in the meantime
+   * shares the room, and must not hear that its name was released. Never throws, like every broadcast:
+   * the release is already written when this runs.
+   */
+  async studentReleased(sessionId: string, participantId: string, holderGuestId: string): Promise<void> {
+    const room = this.participantRoom(sessionId, participantId);
+    if (this.server === null) {
+      logger.error({ module: 'quiz', action: 'broadcast.detached', event: 'seat-released', room }, 'quiz: diffusion demandée avant attachement du serveur');
+      return;
+    }
+    try {
+      for (const socket of await this.server.in(room).fetchSockets()) {
+        const data: unknown = socket.data;
+        if (typeof data !== 'object' || data === null || !('guestId' in data) || data.guestId !== holderGuestId) continue;
+        socket.emit('seat-released', {});
+        socket.disconnect(true);
+      }
+    } catch (err) {
+      this.journaliser(err, 'seat-released', room);
+    }
   }
 }

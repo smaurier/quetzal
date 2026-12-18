@@ -23,6 +23,7 @@ function session(partiel: Partial<SessionVue> = {}): SessionVue {
     joinCode: 'ABC123',
     questionCount: 3,
     participants: [],
+    roster: null,
     ...partiel,
   };
 }
@@ -245,5 +246,38 @@ describe('reduireQuiz, reconnexion et renvoi', () => {
 
     expect(etat.refusal).toBeNull();
     expect(etat.result).toBeNull();
+  });
+});
+
+describe('reduireQuiz, le choix du nom dans une séance liée', () => {
+  const roster = [{ studentId: 'student-lucas', display: 'Lucas M.', taken: false }];
+  const waiting: EtatQuiz = { ...ETAT_INITIAL, session: session({ status: 'ouverte', roster }) };
+
+  it('garde le refus d un nom pour l écran de l élève', () => {
+    const next = reduireQuiz(waiting, { type: 'claim-refused', payload: { reason: 'StudentAlreadyHeldError' } });
+    expect(next.claimRefusal).toBe('StudentAlreadyHeldError');
+  });
+
+  it('efface le refus quand l élève choisit de nouveau', () => {
+    const refused = reduireQuiz(waiting, { type: 'claim-refused', payload: { reason: 'StudentAlreadyHeldError' } });
+    expect(reduireQuiz(refused, { type: 'claim-sent' }).claimRefusal).toBeNull();
+  });
+
+  it('efface le refus et la libération quand l élève est assis', () => {
+    const refused = reduireQuiz(
+      { ...waiting, released: true },
+      { type: 'claim-refused', payload: { reason: 'StudentAlreadyHeldError' } });
+    const seated = reduireQuiz(refused, {
+      type: 'state',
+      payload: { session: session({ roster }), participantId: 'participant-lucas', question: null, restantMs: null },
+      recuA: 0,
+    });
+    expect([seated.claimRefusal, seated.released, seated.participantId]).toEqual([null, false, 'participant-lucas']);
+  });
+
+  it('sort l appareil dont l enseignante a libéré le nom', () => {
+    const seated: EtatQuiz = { ...waiting, participantId: 'participant-lucas' };
+    const next = reduireQuiz(seated, { type: 'seat-released' });
+    expect([next.released, next.participantId]).toEqual([true, null]);
   });
 });

@@ -1,6 +1,53 @@
 {
   "module": {
     "quiz": {
+      "rosters": {
+        "nameSaved": "Nom enregistré.",
+        "title": "Classes",
+        "intro": "Une classe ne garde que le prénom de chaque élève et, si besoin, son nom. L'initiale suffit.",
+        "newName": "Nom de la nouvelle classe",
+        "create": "Créer la classe",
+        "empty": "Aucune classe pour l'instant.",
+        "studentCount": "{count, plural, =0 {aucun élève} one {# élève} other {# élèves}}",
+        "open": "Ouvrir la classe {name}",
+        "manage": "Gérer les classes",
+        "back": "Retour aux classes",
+        "rename": "Nom de la classe",
+        "saveName": "Enregistrer le nom",
+        "deleteRoster": "Supprimer la classe {name}",
+        "confirmDeleteRoster": "Supprimer la classe {name}, ses élèves et {count, plural, =0 {leurs résultats} one {leur # participation} other {leurs # participations}} ? C'est définitif.",
+        "confirmDelete": "Confirmer la suppression",
+        "cancel": "Annuler",
+        "studentsHeading": "Élèves",
+        "noStudents": "Aucun élève dans cette classe.",
+        "addHeading": "Ajouter un élève",
+        "editHeading": "Modifier {name}",
+        "firstName": "Prénom",
+        "lastName": "Nom (facultatif)",
+        "lastNameHint": "L'initiale suffit. Davantage seulement pour distinguer deux élèves.",
+        "extraTime": "Temps en plus",
+        "extraTimeNone": "Aucun",
+        "extraTimeOneThird": "Tiers-temps",
+        "extraTimeCustom": "Autre",
+        "extraTimePercent": "Pourcentage de temps en plus, de 1 à 900",
+        "addStudent": "Ajouter l'élève",
+        "saveStudent": "Enregistrer",
+        "editStudent": "Modifier {name}",
+        "deleteStudent": "Supprimer {name}",
+        "confirmDeleteStudent": "{count, plural, =0 {Supprimer {name} ?} one {Supprimer {name} et sa participation à une séance ?} other {Supprimer {name} et ses # participations ?}} C'est définitif.",
+        "extraTimeShowNone": "Pas de temps en plus",
+        "extraTimeShowOneThird": "Tiers-temps",
+        "extraTimeShowCustom": "{percent} % de temps en plus",
+        "error": {
+          "notFound": "Cette classe n'existe pas ou plus.",
+          "nameTaken": "Un élève de cette classe porte déjà ce nom. Ajoute des lettres du nom pour les distinguer.",
+          "invalidName": "Le prénom est obligatoire, et le nom affiché tient en 32 caractères.",
+          "invalidExtraTime": "Le temps en plus va de 1 à 900 %.",
+          "full": "Une classe compte 60 élèves au plus.",
+          "inUse": "Une séance pas encore terminée se sert de cette classe. Termine-la ou supprime-la d'abord.",
+          "generic": "L'enregistrement a échoué. Réessaie."
+        }
+      },
       "nav": { "title": "Quiz" },
       "banks": {
         "title": "Banques de questions",
@@ -41,6 +88,14 @@
         "inenregistrableAucuneReponseAcceptee": "Il faut au moins une réponse acceptée"
       },
       "session": {
+        "rosterLoadFailed": "Les classes n'ont pas pu être chargées. Recharge la page pour lier une classe.",
+        "rosterLabel": "Classe",
+        "rosterNone": "Aucune, chaque élève tape son nom",
+        "rosterHeading": "La classe",
+        "rosterIn": "Dans la séance",
+        "rosterOut": "Pas encore là",
+        "release": "Libérer le nom de {name}",
+        "rosterEmpty": "Cette classe n'a aucun élève.",
         "title": "Séance",
         "create": "Nouvelle séance",
         "mode": "Mode de jeu",
@@ -121,6 +176,19 @@
         "secondsLeft": "{count, plural, one {# seconde restante} other {# secondes restantes}}"
       },
       "play": {
+        "pickNameFirst": "Choisis d'abord ton nom dans la liste.",
+        "enterRoster": "Appuie sur Entrer, puis choisis ton nom dans la liste.",
+        "pickName": "Qui es-tu ?",
+        "nameTaken": "{name}, déjà dans la séance",
+        "itsMe": "C'est moi",
+        "emptyRoster": "La liste est vide. Préviens ton enseignante.",
+        "released": "Ton enseignante a libéré ton nom sur cet appareil.",
+        "claim": {
+          "taken": "Ce nom est déjà pris. Préviens ton enseignante.",
+          "alreadySeated": "Tu as déjà choisi un nom sur cet appareil.",
+          "unknown": "Ce nom n'est plus dans la classe. Choisis le tien.",
+          "failed": "Impossible de prendre ce nom pour le moment. Réessaie."
+        },
         "retry": "Revenir à l entrée",
         "connecting": "Connexion à la séance en cours",
         "waiting": "Attends que la question s affiche",

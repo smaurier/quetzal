@@ -19,6 +19,19 @@ import {
   EmptyBankError,
   InvalidAnswerError,
   SessionBankDeletedError,
+  InvalidStudentNameError,
+  InvalidExtraTimeError,
+  RosterNotFoundError,
+  StudentNotFoundError,
+  StudentNameTakenError,
+  RosterFullError,
+  StudentNotInRosterError,
+  StudentAlreadyHeldError,
+  GuestAlreadySeatedError,
+  RosterSessionNeedsClaimError,
+  SessionWithoutRosterError,
+  SeatNotHeldError,
+  RosterInUseError,
 } from './errors';
 
 /**
@@ -47,6 +60,19 @@ describe('erreurs du domaine quiz', () => {
     new EmptyBankError('b-1'),
     new InvalidAnswerError('proposition etrangere a la question'),
     new SessionBankDeletedError('s-1'),
+    new InvalidStudentNameError('prenom manquant'),
+    new InvalidExtraTimeError('pourcentage manquant'),
+    new RosterNotFoundError('r-1'),
+    new StudentNotFoundError('e-1'),
+    new StudentNameTakenError('Lucas M.'),
+    new RosterFullError(60),
+    new StudentNotInRosterError('e-1'),
+    new StudentAlreadyHeldError('e-1'),
+    new GuestAlreadySeatedError('e-1'),
+    new RosterSessionNeedsClaimError('s-1'),
+    new SessionWithoutRosterError('s-1'),
+    new SeatNotHeldError('p-1'),
+    new RosterInUseError('la classe r-1'),
   ];
 
   it('heritent toutes de DomainError', () => {
@@ -60,6 +86,14 @@ describe('erreurs du domaine quiz', () => {
     expect(new EmptyBankError('b-42').message).toContain('b-42');
     expect(new NoQuestionLeftError('s-42').message).toContain('s-42');
     expect(new SessionBankDeletedError('s-42').message).toContain('s-42');
+    expect(new RosterNotFoundError('r-42').message).toContain('r-42');
+    expect(new StudentNotFoundError('e-42').message).toContain('e-42');
+    expect(new StudentNameTakenError('Lucas M.').message).toContain('Lucas M.');
+    expect(new StudentNotInRosterError('e-42').message).toContain('e-42');
+    expect(new StudentAlreadyHeldError('e-42').message).toContain('e-42');
+    expect(new GuestAlreadySeatedError('e-42').message).toContain('e-42');
+    expect(new RosterSessionNeedsClaimError('s-42').message).toContain('s-42');
+    expect(new SessionWithoutRosterError('s-42').message).toContain('s-42');
   });
 
   it('nomment la transition refusee, pas seulement son echec', () => {

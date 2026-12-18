@@ -1,20 +1,24 @@
 'use client';
-import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useEffect, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import type { GuestJoinProps } from '@quetzal/core';
 import { Button, Card, Input, Label } from '@quetzal/ui';
 import { labelDuParticipant } from '../../domain/participant-label.js';
+import { sortStudents } from '../../domain/roster-order.js';
 import { Countdown } from './countdown.js';
 import {
+  claimRefusalKey,
   cleDeRefus,
   cleErreurDEntree,
   messageDeChoix,
   messageDeSaisie,
   peutRepondre,
+  mustPickName,
   phaseEleve,
+  rosterHint,
   type MessageDeReponse,
 } from './eleve.js';
-import type { FinVue, QuestionEnCours } from './quiz-socket-state.js';
+import type { FinVue, QuestionEnCours, RosterSeatVue } from './quiz-socket-state.js';
 import { useQuizSocket } from './use-quiz-socket.js';
 
 interface RefusalBody {
@@ -26,12 +30,24 @@ interface RefusalBody {
 
 type Traduire = (key: string, values?: Record<string, string | number>) => string;
 
+/**
+ * Spec liste de classe, L8 : dans une séance liée, le jeton ne porte aucun nom d'élève. Le vrai nom
+ * vient de la classe, au `claim` ; celui-ci est celui que la passerelle prend déjà par défaut.
+ */
+const UNNAMED_GUEST = 'Invité';
+
 export default function GuestPlay({ tenantId, moduleSlug, sessionId }: GuestJoinProps) {
   const t = useTranslations('module.quiz');
   const tGuest = useTranslations('guest.join');
   const tButton = useTranslations('common.button');
   const [displayName, setDisplayName] = useState('');
+  // Lu après le montage : le rendu serveur n'a pas l'adresse, et l'y lire ferait différer l'hydratation.
+  const [linked, setLinked] = useState(false);
   const [guestToken, setGuestToken] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    setLinked(rosterHint(window.location.search));
+  }, []);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [enVol, setEnVol] = useState(false);
 
@@ -46,7 +62,7 @@ export default function GuestPlay({ tenantId, moduleSlug, sessionId }: GuestJoin
       const res = await fetch('/api/guest-token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenantId, moduleSlug, sessionId, displayName }),
+        body: JSON.stringify({ tenantId, moduleSlug, sessionId, displayName: linked ? UNNAMED_GUEST : displayName }),
       });
       if (!res.ok) {
         // Issue #75 : afficher `res.status` montrerait « 409 » à un élève.
@@ -68,16 +84,20 @@ export default function GuestPlay({ tenantId, moduleSlug, sessionId }: GuestJoin
       <Card className="w-full max-w-sm p-6">
         <h1 className="mb-4 text-xl font-semibold">{t('nav.title')}</h1>
         <form onSubmit={(event) => void onJoin(event)} className="space-y-4">
-          <div>
-            <Label htmlFor="displayName">{tGuest('display_name')}</Label>
-            <Input
-              id="displayName"
-              required
-              maxLength={32}
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
-          </div>
+          {linked ? (
+            <p>{t('play.enterRoster')}</p>
+          ) : (
+            <div>
+              <Label htmlFor="displayName">{tGuest('display_name')}</Label>
+              <Input
+                id="displayName"
+                required
+                maxLength={32}
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+              />
+            </div>
+          )}
           {tokenError !== null && (
             <p role="alert" data-testid="token-error">
               {tokenError}
@@ -98,7 +118,7 @@ function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestT
   const t = useTranslations('module.quiz.play');
   const tQuiz = useTranslations('module.quiz');
   const etat = useQuizSocket({ sessionId, guestToken });
-  const { session, participantId, question, result, refusal, finished, error, repondre } = etat;
+  const { session, participantId, question, result, refusal, finished, error, repondre, claim, claimRefusal, released } = etat;
   // Par question et non un booléen : une nouvelle question réarme l'écran
   // d'elle-même, sans effet à synchroniser.
   const [envoyePour, setEnvoyePour] = useState<string | null>(null);
@@ -117,7 +137,22 @@ function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestT
       </div>
     );
   }
+  if (released) {
+    return (
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-4 p-3">
+        <p role="alert" data-testid="seat-released">
+          {t('released')}
+        </p>
+        <Button className="h-14 w-full text-lg" onClick={onRetour} data-testid="join-retry">
+          {t('retry')}
+        </Button>
+      </div>
+    );
+  }
   if (session === null) return <p>{t('connecting')}</p>;
+  if (mustPickName(etat) && session.roster !== null) {
+    return <NamePicker roster={session.roster} refusal={claimRefusal} onClaim={claim} />;
+  }
 
   const phase = phaseEleve(etat);
   const moi = session.participants.find((p) => p.id === participantId) ?? null;
@@ -191,6 +226,73 @@ function Partie({ sessionId, guestToken, onRetour }: { sessionId: string; guestT
       )}
 
       {finished !== null && <Podium fin={finished} participantId={participantId} t={t} />}
+    </div>
+  );
+}
+
+/**
+ * Spec liste de classe, L6 et § 7 : des boutons radio natifs dans un `fieldset` (RGAA 11.5 et 11.6),
+ * puis une confirmation, pour qu'un appui raté ne prenne pas le nom d'un autre.
+ */
+function NamePicker({
+  roster,
+  refusal,
+  onClaim,
+}: {
+  roster: readonly RosterSeatVue[];
+  refusal: string | null;
+  onClaim: (studentId: string) => void;
+}) {
+  const t = useTranslations('module.quiz.play');
+  const tQuiz = useTranslations('module.quiz');
+  const locale = useLocale();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [noChoice, setNoChoice] = useState(false);
+
+  return (
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-4 p-3">
+      <h1 className="text-xl font-semibold">{tQuiz('nav.title')}</h1>
+      {roster.length === 0 ? (
+        <p role="alert">{t('emptyRoster')}</p>
+      ) : (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setNoChoice(chosen === null);
+            if (chosen !== null) onClaim(chosen);
+          }}
+        >
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-lg font-semibold">{t('pickName')}</legend>
+            {sortStudents(roster, locale).map((seat) => (
+              <label key={seat.studentId} className="flex min-h-14 items-center gap-3 rounded border px-4 py-3 text-lg">
+                <input
+                  type="radio"
+                  name="quiz-student"
+                  className="h-6 w-6"
+                  value={seat.studentId}
+                  checked={chosen === seat.studentId}
+                  onChange={() => {
+                    setChosen(seat.studentId);
+                    setNoChoice(false);
+                  }}
+                  data-testid={`student-${seat.studentId}`}
+                />
+                {seat.taken ? t('nameTaken', { name: seat.display }) : seat.display}
+              </label>
+            ))}
+          </fieldset>
+          {/* Monté vide : une zone insérée avec son texte n'est pas annoncée par tous les lecteurs d'écran. */}
+          <div role="alert">
+            {noChoice && <p data-testid="claim-no-choice">{t('pickNameFirst')}</p>}
+            {!noChoice && refusal !== null && <p data-testid="claim-refused">{t(claimRefusalKey(refusal))}</p>}
+          </div>
+          <Button type="submit" className="h-14 w-full text-lg aria-disabled:opacity-50" aria-disabled={chosen === null} data-testid="claim-name">
+            {t('itsMe')}
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

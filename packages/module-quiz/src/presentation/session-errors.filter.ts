@@ -9,7 +9,9 @@ import {
   JoinCodeAlreadyUsedError,
   NoQuestionLeftError,
   NoQuestionOpenError,
+  SessionWithoutRosterError,
   ParticipantNotFoundError,
+  RosterNotFoundError,
   SessionBankDeletedError,
   SessionClosedToJoinError,
   SessionFullError,
@@ -17,7 +19,7 @@ import {
   TimeLimitUnresolvableError,
 } from '../domain/errors.js';
 
-const INTROUVABLES = [SessionNotFoundError, BankNotFoundError, ParticipantNotFoundError];
+const INTROUVABLES = [SessionNotFoundError, BankNotFoundError, ParticipantNotFoundError, RosterNotFoundError];
 
 // 409, comme `guest_session_full` du jeton invité : la demande est légitime, le
 // refus tient à l'état de la séance ou de sa banque, et il peut se lever.
@@ -33,9 +35,10 @@ const EN_CONFLIT = [
   SessionClosedToJoinError,
   AlreadyAnsweredError,
   AnswerTooLateError,
+  SessionWithoutRosterError,
 ];
 
-function codeDe(name: string): string {
+export function codeDe(name: string): string {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 }
 

@@ -1,6 +1,53 @@
 {
   "module": {
     "quiz": {
+      "rosters": {
+        "nameSaved": "Name saved.",
+        "title": "Classes",
+        "intro": "A class only keeps each student's first name and, if needed, their last name. The initial is enough.",
+        "newName": "New class name",
+        "create": "Create the class",
+        "empty": "No class yet.",
+        "studentCount": "{count, plural, =0 {no students} one {# student} other {# students}}",
+        "open": "Open the class {name}",
+        "manage": "Manage classes",
+        "back": "Back to classes",
+        "rename": "Class name",
+        "saveName": "Save the name",
+        "deleteRoster": "Delete the class {name}",
+        "confirmDeleteRoster": "Delete the class {name}, its students and {count, plural, =0 {their results} one {their # participation} other {their # participations}}? This cannot be undone.",
+        "confirmDelete": "Confirm deletion",
+        "cancel": "Cancel",
+        "studentsHeading": "Students",
+        "noStudents": "No students in this class.",
+        "addHeading": "Add a student",
+        "editHeading": "Edit {name}",
+        "firstName": "First name",
+        "lastName": "Last name (optional)",
+        "lastNameHint": "The initial is enough. More only to tell two students apart.",
+        "extraTime": "Extra time",
+        "extraTimeNone": "None",
+        "extraTimeOneThird": "One third extra",
+        "extraTimeCustom": "Other",
+        "extraTimePercent": "Extra time percentage, from 1 to 900",
+        "addStudent": "Add the student",
+        "saveStudent": "Save",
+        "editStudent": "Edit {name}",
+        "deleteStudent": "Delete {name}",
+        "confirmDeleteStudent": "{count, plural, =0 {Delete {name}?} one {Delete {name} and their participation in one session?} other {Delete {name} and their # participations?}} This cannot be undone.",
+        "extraTimeShowNone": "No extra time",
+        "extraTimeShowOneThird": "One third extra",
+        "extraTimeShowCustom": "{percent}% extra time",
+        "error": {
+          "notFound": "This class does not exist anymore.",
+          "nameTaken": "A student in this class already has this name. Add letters of the last name to tell them apart.",
+          "invalidName": "The first name is required, and the displayed name fits in 32 characters.",
+          "invalidExtraTime": "Extra time ranges from 1 to 900%.",
+          "full": "A class holds 60 students at most.",
+          "inUse": "A session not finished yet uses this class. Finish or delete it first.",
+          "generic": "Saving failed. Try again."
+        }
+      },
       "nav": { "title": "Quiz" },
       "banks": {
         "title": "Question banks",
@@ -41,6 +88,14 @@
         "inenregistrableAucuneReponseAcceptee": "At least one accepted answer is needed"
       },
       "session": {
+        "rosterLoadFailed": "Classes could not be loaded. Reload the page to link a class.",
+        "rosterLabel": "Class",
+        "rosterNone": "None, each student types their name",
+        "rosterHeading": "The class",
+        "rosterIn": "In the session",
+        "rosterOut": "Not here yet",
+        "release": "Release the name of {name}",
+        "rosterEmpty": "This class has no students.",
         "title": "Session",
         "create": "New session",
         "mode": "Game mode",
@@ -121,6 +176,19 @@
         "secondsLeft": "{count, plural, one {# second left} other {# seconds left}}"
       },
       "play": {
+        "pickNameFirst": "Choose your name from the list first.",
+        "enterRoster": "Tap Enter, then choose your name from the list.",
+        "pickName": "Who are you?",
+        "nameTaken": "{name}, already in the session",
+        "itsMe": "That's me",
+        "emptyRoster": "The list is empty. Tell your teacher.",
+        "released": "Your teacher released your name on this device.",
+        "claim": {
+          "taken": "This name is already taken. Tell your teacher.",
+          "alreadySeated": "You already chose a name on this device.",
+          "unknown": "This name is no longer in the class. Choose yours.",
+          "failed": "Unable to take this name right now. Try again."
+        },
         "retry": "Back to joining",
         "connecting": "Connecting to the session",
         "waiting": "Wait for the question to appear",

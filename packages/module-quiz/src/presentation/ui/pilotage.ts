@@ -153,8 +153,10 @@ export function adresseDEntree(input: {
   origin: string;
   sessionId: string;
   tenantId: string | null | undefined;
+  withRoster?: boolean;
 }): string | null {
   const { origin, sessionId, tenantId } = input;
   if (tenantId === null || tenantId === undefined) return null;
-  return `${origin}/j/quiz/${encodeURIComponent(sessionId)}?${new URLSearchParams({ tenantId }).toString()}`;
+  const query = new URLSearchParams({ tenantId, ...(input.withRoster === true ? { roster: '1' } : {}) });
+  return `${origin}/j/quiz/${encodeURIComponent(sessionId)}?${query.toString()}`;
 }

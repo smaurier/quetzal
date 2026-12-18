@@ -1,8 +1,27 @@
 import type { Server, Socket } from 'socket.io';
 
-/** Un serveur socket.io réduit à ce que le diffuseur en utilise : `to(room).emit()`. */
+/** A socket the server reaches through `fetchSockets()`: what it was told, and whether it was cut. */
+export function remoteSocket(guestId: string) {
+  const device = {
+    data: { guestId },
+    told: [] as string[],
+    cut: false,
+    emit(event: string) {
+      device.told.push(event);
+      return true;
+    },
+    disconnect() {
+      device.cut = true;
+    },
+  };
+  return device;
+}
+
+/** Un serveur socket.io réduit à ce que le diffuseur en utilise : `to(room).emit()` et `in(room)`. */
 export function fakeServer(options: { casse?: (event: string) => boolean } = {}) {
   const emis: { room: string; event: string; payload: unknown }[] = [];
+  const disconnectedRooms: string[] = [];
+  const roomSockets = new Map<string, ReturnType<typeof remoteSocket>[]>();
   const server = {
     to: (room: string) => ({
       emit: (event: string, payload: unknown) => {
@@ -10,8 +29,14 @@ export function fakeServer(options: { casse?: (event: string) => boolean } = {})
         if (options.casse?.(event) === true) throw new Error(`emission cassee : ${event}`);
       },
     }),
+    in: (room: string) => ({
+      disconnectSockets: () => {
+        disconnectedRooms.push(room);
+      },
+      fetchSockets: async () => roomSockets.get(room) ?? [],
+    }),
   };
-  return { emis, server: server as unknown as Server };
+  return { emis, disconnectedRooms, roomSockets, server: server as unknown as Server };
 }
 
 /** Un socket réduit à ce que la passerelle en lit et en appelle. */

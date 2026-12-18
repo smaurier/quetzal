@@ -10,6 +10,7 @@ import {
   InvalidAnswerError,
   NoQuestionOpenError,
   ParticipantNotFoundError,
+  SeatNotHeldError,
   QuestionNotFoundError,
   SessionNotFoundError,
 } from '../domain/errors.js';
@@ -53,6 +54,13 @@ export class AnswerQuestionUseCase {
     // cette lecture tient la frontière de la séance.
     if (!session.participants.some((p) => p.id === input.participantId)) {
       throw new ParticipantNotFoundError(input.participantId);
+    }
+    // ⛔ Spec liste de classe, L7 : le participant posé sur la socket ne suffit pas. Une libération
+    // peut avoir manqué cette socket (elle n'était pas encore dans sa sous-salle) : on relit qui
+    // tient le nom, ici, à chaque réponse.
+    if (session.rosterId !== null) {
+      const seat = session.seats.find((candidate) => candidate.participantId === input.participantId);
+      if (seat?.holderGuestId !== input.guestId) throw new SeatNotHeldError(input.participantId);
     }
 
     const question = session.questions.find((q) => q.id === input.sessionQuestionId);

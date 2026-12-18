@@ -5,13 +5,16 @@ import type {
   Participant,
   Session,
   SessionRepository,
+  StudentSeat,
 } from '../../domain/ports/session.repository.js';
 import type { SessionStatus } from '../../domain/session-status.js';
 import {
   JoinCodeAlreadyUsedError,
   ParticipantIndexTakenError,
+  GuestAlreadySeatedError,
   ParticipantNotFoundError,
   SessionNotFoundError,
+  StudentAlreadyHeldError,
 } from '../../domain/errors.js';
 import type {
   Bank,
@@ -182,6 +185,8 @@ export function sessionOf(overrides: Partial<Session> = {}): Session {
   return {
     id: 'session-1',
     deckId: 'bank-1',
+    rosterId: null,
+    seats: [],
     mode: 'defi',
     status: 'ouverte',
     maxParticipants: 6,
@@ -271,6 +276,7 @@ export class FakeSessionRepository implements SessionRepository {
     guestLocale: string | null;
     joinCode: string;
     createdBy: string;
+    rosterId?: string;
   }): Promise<Session> {
     // La base refuse un joinCode en double dans un locataire (@@unique([joinCode, tenantId])).
     if ([...this.sessions.values()].some((s) => s.joinCode === input.joinCode)) {
@@ -279,6 +285,7 @@ export class FakeSessionRepository implements SessionRepository {
     const session = sessionOf({
       id: nextId('session'),
       deckId: input.deckId,
+      rosterId: input.rosterId ?? null,
       mode: input.mode,
       status: 'brouillon',
       maxParticipants: input.maxParticipants,
@@ -417,6 +424,60 @@ export class FakeSessionRepository implements SessionRepository {
       }));
       return;
     }
+  }
+
+  /** Holds the unique keys like the database: index, student and holder, each once per session. */
+  async seatStudent(input: {
+    sessionId: string;
+    participantIndex: number;
+    studentId: string;
+    guestId: string;
+    displayName: string;
+  }): Promise<Participant> {
+    const existing = this.sessions.get(input.sessionId);
+    if (existing?.seats.some((seat) => seat.studentId === input.studentId) === true) {
+      throw new StudentAlreadyHeldError(input.studentId);
+    }
+    if (existing?.seats.some((seat) => seat.holderGuestId === input.guestId) === true) {
+      throw new GuestAlreadySeatedError(input.studentId);
+    }
+    const participant = await this.ajouterParticipant(input);
+    const seat: StudentSeat = { participantId: participant.id, studentId: input.studentId, holderGuestId: input.guestId };
+    this.muter(input.sessionId, (session) => ({ ...session, seats: [...session.seats, seat] }));
+    return participant;
+  }
+
+  async takeStudentSeat(input: { participantId: string; guestId: string; displayName: string }): Promise<boolean> {
+    const session = this.sessionOfSeat(input.participantId);
+    if (session === undefined) return false;
+    const seat = session.seats.find((candidate) => candidate.participantId === input.participantId);
+    if (seat === undefined || seat.holderGuestId !== null) return false;
+    if (session.seats.some((candidate) => candidate.holderGuestId === input.guestId)) {
+      throw new GuestAlreadySeatedError(seat.studentId);
+    }
+    this.setHolder(session.id, input.participantId, input.guestId);
+    this.membres.set(input.participantId, new Map([[input.guestId, input.displayName]]));
+    return true;
+  }
+
+  async releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean> {
+    const session = this.sessionOfSeat(input.participantId);
+    const seat = session?.seats.find((candidate) => candidate.participantId === input.participantId);
+    if (session === undefined || seat?.holderGuestId !== input.holderGuestId) return false;
+    this.setHolder(session.id, input.participantId, null);
+    this.membres.get(input.participantId)?.delete(input.holderGuestId);
+    return true;
+  }
+
+  private sessionOfSeat(participantId: string): Session | undefined {
+    return [...this.sessions.values()].find((s) => s.seats.some((seat) => seat.participantId === participantId));
+  }
+
+  private setHolder(sessionId: string, participantId: string, holderGuestId: string | null): void {
+    this.muter(sessionId, (session) => ({
+      ...session,
+      seats: session.seats.map((seat) => (seat.participantId === participantId ? { ...seat, holderGuestId } : seat)),
+    }));
   }
 
   async enregistrerReponse(answer: NewAnswer): Promise<AnswerRow | null> {

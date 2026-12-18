@@ -13,6 +13,8 @@ export interface QuizSocketState extends EtatQuiz {
   socket: Socket | null;
   /** Envoie une réponse et efface ce qui concernait l'envoi d'avant. */
   repondre: (message: unknown) => void;
+  /** Spec liste de classe, L6 : prend le nom d'un élève de la classe. */
+  claim: (studentId: string) => void;
 }
 
 /**
@@ -61,6 +63,8 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
       socket.on('answer-result', (payload: Extract<EvenementQuiz, { type: 'answer-result' }>['payload']) =>
         recu({ type: 'answer-result', payload }));
       socket.on('answer-refused', (payload: { reason: string }) => recu({ type: 'answer-refused', payload }));
+      socket.on('claim-refused', (payload: { reason: string }) => recu({ type: 'claim-refused', payload }));
+      socket.on('seat-released', () => recu({ type: 'seat-released' }));
     })();
 
     return () => {
@@ -75,5 +79,10 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
     socketRef.current?.emit('answer', message);
   }
 
-  return { ...etat, socket: socketRef.current, repondre };
+  function claim(studentId: string): void {
+    dispatch({ type: 'claim-sent' });
+    socketRef.current?.emit('claim', { studentId });
+  }
+
+  return { ...etat, socket: socketRef.current, repondre, claim };
 }

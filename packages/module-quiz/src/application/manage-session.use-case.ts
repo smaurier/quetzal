@@ -8,6 +8,7 @@ import {
   InvalidSessionTransitionError,
   JoinCodeAlreadyUsedError,
   ParticipantNotFoundError,
+  RosterNotFoundError,
   SessionNotFoundError,
   TimeLimitUnresolvableError,
 } from '../domain/errors.js';
@@ -16,12 +17,26 @@ import { peutPasserA } from '../domain/session-status.js';
 import type { SessionMode } from '../domain/session-mode.js';
 import type { SessionStatus } from '../domain/session-status.js';
 import type { QuestionBankRepository } from '../domain/ports/question-bank.repository.js';
+import type { RosterRepository } from '../domain/ports/roster.repository.js';
+import { ROSTER_MAX_STUDENTS } from '../domain/roster.js';
 import type { FrozenQuestion, Session, SessionRepository } from '../domain/ports/session.repository.js';
+
+/**
+ * ⛔ What the room reads of a student: the name and whether it is taken. Never the extra time, which
+ * would tell the whole class about a student's disability.
+ */
+export interface RosterSeatView {
+  readonly studentId: string;
+  readonly display: string;
+  readonly taken: boolean;
+}
 
 export interface VueDeSalle {
   session: Session;
   /** Par participant ; absent vaut zéro. */
   scoresVisibles: ReadonlyMap<string, number>;
+  /** `null`: a session without a roster. */
+  roster: readonly RosterSeatView[] | null;
 }
 
 /**
@@ -63,6 +78,7 @@ export class ManageSessionUseCase {
   constructor(
     private readonly sessions: SessionRepository,
     private readonly banks: QuestionBankRepository,
+    private readonly rosters: RosterRepository,
     private readonly eventBus?: EventBus) {}
 
   async create(input: {
@@ -71,10 +87,13 @@ export class ManageSessionUseCase {
     maxParticipants: number;
     defaultTimeLimit: number | null;
     guestLocale?: string | null;
+    rosterId?: string | null;
     createdBy: string;
   }): Promise<Session> {
     const banque = await this.banks.findById(input.deckId);
     if (banque === null) throw new BankNotFoundError(input.deckId);
+    const rosterId = input.rosterId ?? null;
+    if (rosterId !== null && (await this.rosters.findById(rosterId)) === null) throw new RosterNotFoundError(rosterId);
 
     // Boucle de réessai plutôt qu'un seul tirage : deux séances qui
     // partageraient un code enverraient deux classes voisines dans la même
@@ -88,11 +107,13 @@ export class ManageSessionUseCase {
         return await this.sessions.create({
           deckId: input.deckId,
           mode: input.mode,
-          maxParticipants: input.maxParticipants,
+          // Spec L5 : un élève, un participant. Le plafond d'une séance liée est celui d'une classe.
+          maxParticipants: rosterId === null ? input.maxParticipants : ROSTER_MAX_STUDENTS,
           defaultTimeLimit: input.defaultTimeLimit,
           guestLocale: input.guestLocale ?? null,
           joinCode,
           createdBy: input.createdBy,
+          ...(rosterId === null ? {} : { rosterId }),
         });
       } catch (erreur) {
         // La lecture ci-dessus ne protège pas d'une séance créée entre-temps :
@@ -198,7 +219,23 @@ export class ManageSessionUseCase {
   async vueDeSalle(input: { sessionId: string }): Promise<VueDeSalle> {
     const session = await this.require(input.sessionId);
     const reponses = await this.sessions.allAnswers(session.id);
-    return { session, scoresVisibles: scoresDesQuestionsFermees(session.questions, reponses) };
+    return {
+      session,
+      scoresVisibles: scoresDesQuestionsFermees(session.questions, reponses),
+      roster: await this.rosterSeats(session),
+    };
+  }
+
+  private async rosterSeats(session: Session): Promise<readonly RosterSeatView[] | null> {
+    if (session.rosterId === null) return null;
+    const roster = await this.rosters.findById(session.rosterId);
+    if (roster === null) return null;
+    const held = new Set(session.seats.filter((seat) => seat.holderGuestId !== null).map((seat) => seat.studentId));
+    return roster.students.map((student) => ({
+      studentId: student.id,
+      display: student.display,
+      taken: held.has(student.id),
+    }));
   }
 
   private async transition(sessionId: string, vers: SessionStatus): Promise<void> {
