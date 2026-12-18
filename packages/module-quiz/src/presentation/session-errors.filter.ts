@@ -3,6 +3,11 @@ import type { DomainError } from '@quetzal/core';
 import {
   AlreadyAnsweredError,
   AnswerTooLateError,
+  AttemptClosedError,
+  AttemptNotFoundError,
+  EvaluationNotRunningError,
+  GestureNotAllowedError,
+  NotAnEvaluationError,
   BankNotFoundError,
   EmptyBankError,
   InvalidSessionTransitionError,
@@ -19,7 +24,7 @@ import {
   TimeLimitUnresolvableError,
 } from '../domain/errors.js';
 
-const INTROUVABLES = [SessionNotFoundError, BankNotFoundError, ParticipantNotFoundError, RosterNotFoundError];
+const INTROUVABLES = [SessionNotFoundError, BankNotFoundError, ParticipantNotFoundError, RosterNotFoundError, AttemptNotFoundError];
 
 // 409, comme `guest_session_full` du jeton invité : la demande est légitime, le
 // refus tient à l'état de la séance ou de sa banque, et il peut se lever.
@@ -36,6 +41,10 @@ const EN_CONFLIT = [
   AlreadyAnsweredError,
   AnswerTooLateError,
   SessionWithoutRosterError,
+  NotAnEvaluationError,
+  EvaluationNotRunningError,
+  AttemptClosedError,
+  GestureNotAllowedError,
 ];
 
 export function codeDe(name: string): string {

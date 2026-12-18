@@ -46,6 +46,8 @@ export const manifest: QuetzalModuleManifest = {
     'http:PATCH /api/modules/quiz/sessions/:id/participants/:participantId': ['owner', 'creator'],
     'http:DELETE /api/modules/quiz/sessions/:id': ['owner', 'creator'],
     'http:POST /api/modules/quiz/sessions/:id/students/:studentId/release': ['owner', 'creator'],
+    // Spec de l'étape 2, E6 : la confirmation de « Terminer ».
+    'http:GET /api/modules/quiz/sessions/:id/composing': ['owner', 'creator'],
     // Une classe est une liste d'élèves, et leurs aménagements : gestes d'enseignante seulement.
     'http:GET /api/modules/quiz/rosters': ['owner', 'creator'],
     'http:POST /api/modules/quiz/rosters': ['owner', 'creator'],
@@ -58,6 +60,13 @@ export const manifest: QuetzalModuleManifest = {
     'ws:answer': ['guest', 'learner'],
     // Spec liste de classe, L6 : seul un invité choisit son nom ; un compte n'a pas de place à prendre.
     'ws:claim': ['guest'],
+    // Spec de l'étape 2, § 6 : une copie appartient à un élève entré par son nom, donc à un invité.
+    'ws:start-attempt': ['guest'],
+    'ws:show-question': ['guest'],
+    'ws:next': ['guest'],
+    'ws:flag': ['guest'],
+    'ws:submit': ['guest'],
+    'ws:resume': ['guest'],
   },
   guestAccess: {
     enabled: true,

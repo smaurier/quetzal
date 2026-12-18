@@ -72,6 +72,9 @@ export class SessionController {
       defaultTimeLimit: parsed.data.defaultTimeLimit,
       guestLocale: parsed.data.guestLocale ?? null,
       ...(parsed.data.rosterId === undefined ? {} : { rosterId: parsed.data.rosterId }),
+      evaluationTiming: parsed.data.evaluationTiming ?? null,
+      globalTimeLimit: parsed.data.globalTimeLimit ?? null,
+      allowGoBack: parsed.data.allowGoBack ?? false,
       createdBy: userId,
     });
   }
