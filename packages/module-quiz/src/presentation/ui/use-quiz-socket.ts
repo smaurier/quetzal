@@ -8,6 +8,16 @@ import {
   type EtatQuiz,
   type EvenementQuiz,
 } from './quiz-socket-state.js';
+import { forgetSeatKey, keepSeatKey, readSeatKey, type SeatKeyStore } from './seat-key-storage.js';
+
+/** The tab's storage, or none: reading `sessionStorage` itself throws when site data is blocked. */
+function tabStore(): SeatKeyStore | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 export interface QuizSocketState extends EtatQuiz {
   socket: Socket | null;
@@ -15,6 +25,12 @@ export interface QuizSocketState extends EtatQuiz {
   repondre: (message: unknown) => void;
   /** Spec liste de classe, L6 : prend le nom d'un élève de la classe. */
   claim: (studentId: string) => void;
+  /** Spec of step 2: the gestures of a copy. */
+  commencer: () => void;
+  suivante: () => void;
+  allerA: (sessionQuestionId: string) => void;
+  marquer: (sessionQuestionId: string, flagged: boolean) => void;
+  rendre: () => void;
 }
 
 /**
@@ -46,11 +62,23 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
       force((n) => n + 1);
 
       const recu = (evenement: EvenementQuiz): void => dispatch(evenement);
+      const store = tabStore();
+      // Spec de l'étape 2, E9 : une seule tentative par connexion avec la clé gardée.
+      let keyTried = false;
 
       // Un état complet arrive à chaque connexion ET reconnexion : c'est ce qui
       // rend une coupure wifi invisible.
-      socket.on('state', (payload: Extract<EvenementQuiz, { type: 'state' }>['payload']) =>
-        recu({ type: 'state', payload, recuA: Date.now() }));
+      socket.on('state', (payload: Extract<EvenementQuiz, { type: 'state' }>['payload']) => {
+        recu({ type: 'state', payload, recuA: Date.now() });
+        // Spec de l'étape 2, E9 : revenu sans place dans une séance liée, l'appareil essaie sa clé
+        // avant de faire rechoisir un nom.
+        if (payload.participantId !== null || payload.session.roster === null || keyTried) return;
+        const seatKey = readSeatKey(store, options.sessionId);
+        if (seatKey === null) return;
+        keyTried = true;
+        recu({ type: 'resume-sent' });
+        socket?.emit('resume', { seatKey });
+      });
       socket.on('join-failed', (payload: { reason: string }) => recu({ type: 'join-failed', payload }));
       socket.on('session-changed', (payload: Extract<EvenementQuiz, { type: 'session-changed' }>['payload']) =>
         recu({ type: 'session-changed', payload }));
@@ -64,7 +92,24 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
         recu({ type: 'answer-result', payload }));
       socket.on('answer-refused', (payload: { reason: string }) => recu({ type: 'answer-refused', payload }));
       socket.on('claim-refused', (payload: { reason: string }) => recu({ type: 'claim-refused', payload }));
-      socket.on('seat-released', () => recu({ type: 'seat-released' }));
+      socket.on('seat-released', () => {
+        forgetSeatKey(store, options.sessionId);
+        recu({ type: 'seat-released' });
+      });
+      socket.on('seat-key', (payload: { seatKey: string }) => keepSeatKey(store, options.sessionId, payload.seatKey));
+      socket.on('seat-moved', () => {
+        forgetSeatKey(store, options.sessionId);
+        recu({ type: 'seat-moved' });
+      });
+      socket.on('resume-refused', () => {
+        forgetSeatKey(store, options.sessionId);
+        recu({ type: 'resume-refused' });
+      });
+      socket.on('attempt', (payload: Extract<EvenementQuiz, { type: 'attempt' }>['payload']) =>
+        recu({ type: 'attempt', payload, recuA: Date.now() }));
+      socket.on('attempt-refused', (payload: { reason: string }) => recu({ type: 'attempt-refused', payload }));
+      socket.on('answer-saved', (payload: { sessionQuestionId: string; dansLaGrace: boolean }) =>
+        recu({ type: 'answer-saved', payload }));
     })();
 
     return () => {
@@ -84,5 +129,20 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
     socketRef.current?.emit('claim', { studentId });
   }
 
-  return { ...etat, socket: socketRef.current, repondre, claim };
+  function geste(event: string, payload: unknown = {}): void {
+    dispatch({ type: 'attempt-sent' });
+    socketRef.current?.emit(event, payload);
+  }
+
+  return {
+    ...etat,
+    socket: socketRef.current,
+    repondre,
+    claim,
+    commencer: () => geste('start-attempt'),
+    suivante: () => geste('next'),
+    allerA: (sessionQuestionId) => geste('show-question', { sessionQuestionId }),
+    marquer: (sessionQuestionId, flagged) => geste('flag', { sessionQuestionId, flagged }),
+    rendre: () => geste('submit'),
+  };
 }
