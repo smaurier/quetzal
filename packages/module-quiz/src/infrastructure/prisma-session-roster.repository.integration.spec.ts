@@ -1,7 +1,12 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ensureTestPostgres, resetTestDatabase, seedTenant } from '@quetzal/core/testing/index';
 import { getTenantScopedPrisma, tenantStore } from '@quetzal/core';
-import { GuestAlreadySeatedError, ParticipantIndexTakenError, StudentAlreadyHeldError } from '../domain/errors.js';
+import {
+  GuestAlreadySeatedError,
+  ParticipantIndexTakenError,
+  SeatNotHeldError,
+  StudentAlreadyHeldError,
+} from '../domain/errors.js';
 import type { FrozenQuestion } from '../domain/ports/session.repository.js';
 import { PrismaQuestionBankRepository } from './prisma-question-bank.repository.js';
 import { PrismaRosterRepository } from './prisma-roster.repository.js';
@@ -243,6 +248,49 @@ describe('PrismaSessionRepository, séance liée à une classe (intégration)', 
 
       expect(await repo.takeStudentSeat({ participantId: lucas.id, guestId: 'guest-1', displayName: 'Lucas M.' })).toBe(true);
       expect((await repo.findById(session.id))?.participants[0]?.memberNames).toEqual(['Lucas M.']);
+    });
+  });
+
+  /**
+   * Spec of step 2, E10, the known limit of step 1 (L7): the holder check and the answer write were
+   * two steps. A release holds the participant's row, uncommitted, while the former device answers.
+   */
+  it('refuses the answer of a device whose name is released while the answer waits', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, session, lucasId } = await rosterSession(ownerId);
+      const lucas = await repo.seatStudent({
+        sessionId: session.id, participantIndex: 1, studentId: lucasId, guestId: 'guest-1', displayName: 'Lucas M.',
+      });
+      await repo.demarrer(session.id, [FROZEN]);
+      const questionId = (await repo.findById(session.id))?.questions[0]?.id ?? 'missing';
+      await repo.openQuestion({ sessionQuestionId: questionId, openedAt: new Date(), deadlineAt: null });
+
+      let locked = (): void => undefined;
+      const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+      let commit = (): void => undefined;
+      const mayCommit = new Promise<void>((resolve) => { commit = resolve; });
+      const release = getTenantScopedPrisma().$transaction(async (tx) => {
+        await tx.quiz_Participant.updateMany({ where: { id: lucas.id, holderGuestId: 'guest-1' }, data: { holderGuestId: null } });
+        locked();
+        await mayCommit;
+      });
+      await isLocked;
+
+      const answer = repo.enregistrerReponse(
+        {
+          sessionQuestionId: questionId, participantId: lucas.id, authorGuestId: 'guest-1',
+          optionId: 'o-1', value: null, isCorrect: true, elapsedMs: 1000, points: 1,
+        },
+        { seatHolder: 'guest-1' });
+      const outcome = answer.then(() => 'written', (err: unknown) => err);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      commit();
+      await release;
+
+      expect(await outcome).toBeInstanceOf(SeatNotHeldError);
+      expect(await repo.answersFor(questionId)).toEqual([]);
     });
   });
 });
