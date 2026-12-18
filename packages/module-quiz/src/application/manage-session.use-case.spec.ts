@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   BankNotFoundError,
   EmptyBankError,
+  InvalidEvaluationSettingsError,
   InvalidSessionTransitionError,
   JoinCodeAlreadyUsedError,
   ParticipantNotFoundError,
@@ -569,5 +570,54 @@ describe('ManageSessionUseCase, plafond d une séance liée', () => {
     const session = await useCase.create({ ...CREATION, maxParticipants: 5, rosterId });
 
     expect(session.maxParticipants).toBe(ROSTER_MAX_STUDENTS);
+  });
+});
+
+/** Spec of step 2, E2 and E3: an evaluation is linked to a class, under one timing out of three. */
+describe('ManageSessionUseCase, evaluation', () => {
+  async function withRoster() {
+    const banks = new FakeQuestionBankRepository();
+    banks.add(bankOf(0, { questions: [questionOf(1, { timeLimit: 300 }), questionOf(2, { timeLimit: null })] }));
+    const sessions = new FakeSessionRepository();
+    const rosters = new FakeRosterRepository();
+    const rosterId = (await rosters.create({ name: 'Seconde B', createdBy: 'u-1' })).id;
+    return { sessions, rosterId, useCase: new ManageSessionUseCase(sessions, banks, rosters) };
+  }
+
+  const EVALUATION = { ...CREATION, mode: 'evaluation', defaultTimeLimit: null } as const;
+
+  it('creates an evaluation linked to a class, with its settings and the cap of a class', async () => {
+    const { useCase, rosterId } = await withRoster();
+    const session = await useCase.create({
+      ...EVALUATION, rosterId, evaluationTiming: 'global', globalTimeLimit: 1_800, allowGoBack: true,
+    });
+    expect(session.evaluation).toEqual({ timing: 'global', globalTimeLimit: 1_800, allowGoBack: true });
+    expect(session.maxParticipants).toBe(ROSTER_MAX_STUDENTS);
+  });
+
+  it('refuses an evaluation without a class, and evaluation settings on a challenge', async () => {
+    const { useCase, rosterId } = await withRoster();
+    await expect(useCase.create({ ...EVALUATION, evaluationTiming: 'none' })).rejects.toThrow(InvalidEvaluationSettingsError);
+    await expect(useCase.create({ ...CREATION, rosterId, evaluationTiming: 'none' })).rejects.toThrow(InvalidEvaluationSettingsError);
+  });
+
+  it('freezes the per-question limits of an evaluation within its own bounds', async () => {
+    const { sessions, rosterId, useCase } = await withRoster();
+    sessions.add(sessionOf({
+      status: 'ouverte', mode: 'evaluation', rosterId, questions: [], defaultTimeLimit: 20,
+      evaluation: { timing: 'per_question', globalTimeLimit: null, allowGoBack: false },
+    }));
+    await useCase.start({ sessionId: 'session-1' });
+    expect((await sessions.findById('session-1'))?.questions.map((q) => q.timeLimitResolved)).toEqual([300, 20]);
+  });
+
+  it('freezes no limit on a question under a global timing', async () => {
+    const { sessions, rosterId, useCase } = await withRoster();
+    sessions.add(sessionOf({
+      status: 'ouverte', mode: 'evaluation', rosterId, questions: [], defaultTimeLimit: null,
+      evaluation: { timing: 'global', globalTimeLimit: 600, allowGoBack: false },
+    }));
+    await useCase.start({ sessionId: 'session-1' });
+    expect((await sessions.findById('session-1'))?.questions.map((q) => q.timeLimitResolved)).toEqual([null, null]);
   });
 });
