@@ -7,6 +7,7 @@ import {
   type AttemptClosure,
   type AttemptSnapshot,
   type QuestionSlot,
+  type SeenQuestion,
 } from '../domain/attempt.js';
 import { deadlineFrom } from '../domain/attempt-clock.js';
 import {
@@ -95,12 +96,18 @@ export class AttemptNavigationUseCase {
     return this.render(await this.load(input), null);
   }
 
-  /** Linear copy: closes the current question, if any, and opens the next one in the teacher's order. */
-  async next(input: Gesture): Promise<AttemptView> {
+  /**
+   * Linear copy: closes the question the screen leaves and opens the next one in the teacher's order.
+   * ⛔ The screen names the question it leaves: a double tap, or a message replayed on reconnection,
+   * names one already left and does nothing. Closing whatever is open skipped a question for good.
+   */
+  async next(input: Gesture & { fromQuestionId: string | null }): Promise<AttemptView> {
     const loaded = await this.load(input);
     if (loaded.settings.allowGoBack) throw new GestureNotAllowedError('next');
     const now = this.requireOpen(loaded);
     const current = openQuestionOf(loaded.snapshot, now);
+    const leaving = current?.sessionQuestionId ?? lastOpened(loaded.snapshot)?.sessionQuestionId ?? null;
+    if (input.fromQuestionId !== leaving) return this.render(loaded, null);
     if (current !== null) {
       await this.attempts.closeQuestion({
         attemptId: loaded.attempt.id, sessionQuestionId: current.sessionQuestionId, closedAt: new Date(now),
@@ -110,6 +117,21 @@ export class AttemptNavigationUseCase {
     const slot = nextQuestionToOpen(moved.snapshot, now);
     if (slot !== null) await this.open(moved, slot, now);
     return this.render(await this.load(input), null);
+  }
+
+  /**
+   * On a reconnection: a linear copy whose question ran out, or was left, while the student was away
+   * moves on to the next one. Without it the screen had no question, no clock and no button.
+   */
+  async catchUp(input: Gesture): Promise<AttemptView> {
+    const loaded = await this.load(input);
+    const now = this.now();
+    const last = lastOpened(loaded.snapshot);
+    if (loaded.settings.allowGoBack || last === null || closureOf(loaded.snapshot, now).kind === 'closed'
+      || openQuestionOf(loaded.snapshot, now) !== null) {
+      return this.render(loaded, null);
+    }
+    return this.next({ ...input, fromQuestionId: last.sessionQuestionId });
   }
 
   /** Going back only: shows a question, opening it the first time. */
@@ -203,9 +225,12 @@ export class AttemptNavigationUseCase {
   private currentOf(loaded: Loaded, focus: string | null, now: number): string | null {
     if (!loaded.settings.allowGoBack) return openQuestionOf(loaded.snapshot, now)?.sessionQuestionId ?? null;
     if (focus !== null) return focus;
-    const lastOpened = [...loaded.snapshot.seen].sort((a, b) => b.openedAt - a.openedAt)[0];
-    return lastOpened?.sessionQuestionId ?? null;
+    return lastOpened(loaded.snapshot)?.sessionQuestionId ?? null;
   }
+}
+
+function lastOpened(snapshot: AttemptSnapshot): SeenQuestion | null {
+  return [...snapshot.seen].sort((a, b) => b.openedAt - a.openedAt)[0] ?? null;
 }
 
 function ownAnswer(answers: readonly AnswerRow[], sessionQuestionId: string): { optionId: string | null; value: string | null } | null {
