@@ -13,7 +13,7 @@ import type { EventBus } from '../module-contract.js';
 export interface QuizSessionStartedEvent {
   sessionId: string;
   deckId: string;
-  mode: 'defi' | 'controle';
+  mode: 'defi' | 'controle' | 'evaluation';
   questionCount: number;
   participantCount: number;
 }

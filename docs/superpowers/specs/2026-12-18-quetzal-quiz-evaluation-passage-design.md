@@ -324,6 +324,11 @@ réponses ; la durée restante qui fait foi), « Réponse enregistrée », la cl
 de sa copie avec sa raison (remise, échue, terminée par l'enseignante), et sa
 clé de place après une prise de nom ou une reprise.
 
+**Événements** : le contrat du quiz vit dans le noyau
+(`packages/core/src/events/quiz.ts`, D7 de la spec du quiz). `quiz.session.started`
+y admet désormais le mode `evaluation`. Aucun événement nouveau : aucun abonné
+n'en a besoin.
+
 Catalogues `fr`, `en`, `es`, parité obligatoire.
 
 ## 7. Accessibilité

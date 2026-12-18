@@ -54,7 +54,9 @@ export function pointsPour(
 
   // D6 : le mode contrôle n'a pas de minuteur, donc le temps n'entre dans aucun
   // calcul. Il est tout de même enregistré ailleurs, pour le retour de séance.
-  if (fenetre.mode === 'controle' || fenetre.deadlineAt === null) return 1;
+  // Une évaluation a un délai, mais il décide si la réponse est reçue, jamais ce
+  // qu'elle vaut (spec de l'étape 2, E1) : seul le défi paie la vitesse.
+  if (fenetre.mode !== 'defi' || fenetre.deadlineAt === null) return 1;
 
   const duree = fenetre.deadlineAt - fenetre.openedAt;
   // Une fenêtre dégénérée ne doit pas diviser par zéro : le reste vaut alors
