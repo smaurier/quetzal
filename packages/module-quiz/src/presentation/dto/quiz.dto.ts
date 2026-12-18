@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { ANSWER_MODES } from '../../domain/answer-mode.js';
+import {
+  EVALUATION_QUESTION_TIME_LIMIT_MAX,
+  EVALUATION_QUESTION_TIME_LIMIT_MIN,
+  EVALUATION_TIMINGS,
+  GLOBAL_TIME_LIMIT_MAX,
+  GLOBAL_TIME_LIMIT_MIN,
+} from '../../domain/evaluation-timings.js';
 import { SESSION_MODES } from '../../domain/session-mode.js';
 import { TIME_LIMIT_MAX, TIME_LIMIT_MIN } from '../../domain/time-limit.js';
 
@@ -42,8 +49,9 @@ export const patchQuestionSchema = z.object({
   prompt: z.string().trim().min(1).max(400).optional(),
   imageId: z.string().min(1).nullable().optional(),
   imageAlt: z.string().trim().min(1).max(200).nullable().optional(),
-  // Bornes de la spec §3.3. `null` = hériter du défaut de session.
-  timeLimit: z.number().int().min(3).max(120).nullable().optional(),
+  // Bornes de la spec §3.3, jusqu'aux 30 min d'une évaluation (spec de l'étape 2, E3) : le
+  // figement vérifie celles du mode. `null` = hériter du défaut de session.
+  timeLimit: z.number().int().min(TIME_LIMIT_MIN).max(EVALUATION_QUESTION_TIME_LIMIT_MAX).nullable().optional(),
   accentsSensibles: z.boolean().optional(),
   casseSensible: z.boolean().optional(),
   options: z.array(optionSchema).min(2).max(4).optional(),
@@ -72,17 +80,26 @@ export const createSessionSchema = z
     // Le plafond de la CHECK `Quiz_Session_maxParticipants_check`, mesuré sur
     // le quiz le 10/12 (#82) : voir `guestAccess` dans le manifeste.
     maxParticipants: z.number().int().min(1).max(60),
-    defaultTimeLimit: z.number().int().min(TIME_LIMIT_MIN).max(TIME_LIMIT_MAX).nullable(),
+    defaultTimeLimit: z.number().int().min(TIME_LIMIT_MIN).max(EVALUATION_QUESTION_TIME_LIMIT_MAX).nullable(),
     guestLocale: z.string().min(2).max(5).nullable().optional(),
     rosterId: z.string().min(1).max(64).optional(),
+    // Spec de l'étape 2, E3 : le domaine juge comment ils tiennent ensemble (`evaluationSettings`).
+    evaluationTiming: z.enum(EVALUATION_TIMINGS).optional(),
+    globalTimeLimit: z.number().int().min(GLOBAL_TIME_LIMIT_MIN).max(GLOBAL_TIME_LIMIT_MAX).nullable().optional(),
+    allowGoBack: z.boolean().optional(),
   })
   // ⛔ Refusé ICI plutôt qu'au démarrage, quand c'est déjà évitable : une séance
   // de défi sans défaut de session ne pourra démarrer que si CHAQUE question
   // porte son propre délai. Le dire à la création épargne un refus devant la
   // classe, et le refus du démarrage reste, parce que la banque peut changer
   // entre les deux.
-  .refine((v) => v.mode === 'controle' || v.defaultTimeLimit !== null, {
-    message: 'un défi demande un délai par défaut, sauf si chaque question porte le sien',
+  .refine((v) => v.mode !== 'defi' || (v.defaultTimeLimit !== null && v.defaultTimeLimit <= TIME_LIMIT_MAX), {
+    message: 'un défi demande un délai par défaut de 3 à 120 secondes',
+    path: ['defaultTimeLimit'],
+  })
+  .refine((v) => v.evaluationTiming !== 'per_question' || (v.defaultTimeLimit !== null
+    && v.defaultTimeLimit >= EVALUATION_QUESTION_TIME_LIMIT_MIN), {
+    message: 'une évaluation en temps par question demande un délai par défaut de 5 s à 30 min',
     path: ['defaultTimeLimit'],
   });
 
@@ -116,6 +133,22 @@ export const answerMessageSchema = z
   .refine((m) => m.optionId !== undefined || m.value !== undefined, {
     message: 'une proposition ou une saisie',
   });
+
+/** Spec de l'étape 2, E5 : aller à une question, avec le retour seulement. */
+export const showQuestionMessageSchema = z.object({
+  sessionQuestionId: z.string().min(1).max(64),
+});
+
+/** Spec de l'étape 2, E5 : « à revoir ». */
+export const flagMessageSchema = z.object({
+  sessionQuestionId: z.string().min(1).max(64),
+  flagged: z.boolean(),
+});
+
+/** Spec de l'étape 2, E9 : la clé de place, 32 caractères en base64url. */
+export const resumeMessageSchema = z.object({
+  seatKey: z.string().min(1).max(64),
+});
 
 /** Spec liste de classe, L6 : l'élève désigne un élève de la classe, jamais un participant. */
 export const claimMessageSchema = z.object({
