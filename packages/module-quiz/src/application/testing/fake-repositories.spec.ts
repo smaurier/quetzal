@@ -4,6 +4,7 @@ import {
   JoinCodeAlreadyUsedError,
   ParticipantIndexTakenError,
   ParticipantNotFoundError,
+  SeatNotHeldError,
   SessionNotFoundError,
 } from '../../domain/errors.js';
 import { FakeSessionRepository, frozenQuestionOf, sessionOf } from './fake-repositories.js';
@@ -246,6 +247,23 @@ describe('FakeSessionRepository', () => {
       const echec = repo.enregistrerReponse(reponse(sqId, 'participant-fantome'));
       await expect(echec).rejects.toBeInstanceOf(ParticipantNotFoundError);
       expect(await repo.answersFor(sqId)).toEqual([]);
+    });
+
+    /** Spec of step 2, E10: the database refuses the write of a device that no longer holds the name. */
+    it('refuses the answer of a device that no longer holds the name, without writing or scoring', async () => {
+      const repo = new FakeSessionRepository();
+      repo.add(sessionOf({ id: 's-1', rosterId: 'roster-1' }));
+      const lucas = await repo.seatStudent({
+        sessionId: 's-1', participantIndex: 1, studentId: 'student-lucas', guestId: 'g-1', displayName: 'Lucas',
+      });
+      await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'g-1' });
+      const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
+
+      const refused = repo.enregistrerReponse(reponse(sqId, lucas.id), { seatHolder: 'g-1' });
+
+      await expect(refused).rejects.toBeInstanceOf(SeatNotHeldError);
+      expect(await repo.answersFor(sqId)).toEqual([]);
+      expect((await repo.findById('s-1'))?.participants[0]?.score).toBe(0);
     });
 
     it('une reponse en double ne touche pas au score', async () => {

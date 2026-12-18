@@ -578,4 +578,21 @@ describe('AnswerQuestionUseCase, séance liée à une classe', () => {
     sessions.add(rosterSession(null));
     await expect(answer(sessions, 'g-old')).rejects.toThrow(SeatNotHeldError);
   });
+
+  /** Spec of step 2, E10: the check above reads the session; the write must hold the name too. */
+  it('refuses the answer when the name is released between reading the session and writing', async () => {
+    const sessions = new ReleasedAfterRead();
+    sessions.add(rosterSession('g-1'));
+    await expect(answer(sessions, 'g-1')).rejects.toThrow(SeatNotHeldError);
+    expect(await sessions.answersFor('sq-1')).toHaveLength(0);
+  });
 });
+
+/** Hands out the session as read, then lets the teacher release the name before anything is written. */
+class ReleasedAfterRead extends FakeSessionRepository {
+  override async findById(sessionId: string): Promise<Session | null> {
+    const read = await super.findById(sessionId);
+    await this.releaseStudentSeat({ participantId: 'p-1', holderGuestId: 'g-1' });
+    return read;
+  }
+}
