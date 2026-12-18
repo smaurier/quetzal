@@ -88,13 +88,14 @@ describe('AttemptNavigationUseCase, linear copy', () => {
 
 /** E5: with going back, the frise is navigable and a question can be marked « à revoir ». */
 describe('AttemptNavigationUseCase, going back', () => {
+  /** The student marks the question on screen: the view stays on it, the screen must not jump elsewhere. */
   it('shows any question in any order, and marks one to come back to', async () => {
     const { useCase, at } = await build(FREE);
     await useCase.show({ ...LUCAS, sessionQuestionId: 'sq-2' });
     at(1_000);
     await useCase.show({ ...LUCAS, sessionQuestionId: 'sq-1' });
     const flagged = await useCase.flag({ ...LUCAS, sessionQuestionId: 'sq-2', flagged: true });
-    expect(frise(flagged)).toEqual(['sq-1:seen,current', 'sq-2:seen,flagged', 'sq-3:-']);
+    expect(frise(flagged)).toEqual(['sq-1:seen', 'sq-2:seen,flagged,current', 'sq-3:-']);
 
     const back = await useCase.show({ ...LUCAS, sessionQuestionId: 'sq-2' });
     expect(back.current?.question.id).toBe('sq-2');
