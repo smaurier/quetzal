@@ -294,3 +294,79 @@ describe('PrismaSessionRepository, séance liée à une classe (intégration)', 
     });
   });
 });
+
+/** Spec of step 2, E9: the seat key, kept as a hash, lets a reloaded device take its name back. */
+describe('PrismaSessionRepository, seat keys (integration)', () => {
+  beforeAll(async () => { await ensureTestPostgres(); });
+  beforeEach(async () => { await resetTestDatabase(); });
+
+  async function seatedLucas(ownerId: string) {
+    const { repo, session, lucasId, leaId } = await rosterSession(ownerId);
+    const lucas = await repo.seatStudent({
+      sessionId: session.id, participantIndex: 1, studentId: lucasId, guestId: 'guest-1', displayName: 'Lucas M.',
+    });
+    return { repo, sessionId: session.id, lucas, lucasId, leaId };
+  }
+
+  it('keys the holder seat only, finds the seat by its key, and a release clears it', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, sessionId, lucas, lucasId } = await seatedLucas(ownerId);
+      expect(await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'guest-other', seatKeyHash: 'a'.repeat(64) })).toBe(false);
+      expect(await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'guest-1', seatKeyHash: 'b'.repeat(64) })).toBe(true);
+      expect(await repo.findSeatByKeyHash({ sessionId, seatKeyHash: 'b'.repeat(64) }))
+        .toEqual({ participantId: lucas.id, studentId: lucasId, holderGuestId: 'guest-1' });
+      expect(await repo.findSeatByKeyHash({ sessionId, seatKeyHash: 'a'.repeat(64) })).toBeNull();
+
+      await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'guest-1' });
+      expect(await repo.findSeatByKeyHash({ sessionId, seatKeyHash: 'b'.repeat(64) })).toBeNull();
+    });
+  });
+
+  it('passes the seat to the new device, renews the key, and swaps the member', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, sessionId, lucas } = await seatedLucas(ownerId);
+      await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'guest-1', seatKeyHash: 'b'.repeat(64) });
+
+      const resumed = await repo.resumeSeat({
+        participantId: lucas.id, seatKeyHash: 'b'.repeat(64), guestId: 'guest-2', newSeatKeyHash: 'c'.repeat(64), displayName: 'Lucas M.',
+      });
+
+      expect(resumed).toEqual({ formerHolderGuestId: 'guest-1' });
+      expect((await repo.findById(sessionId))?.seats).toEqual([expect.objectContaining({ holderGuestId: 'guest-2' })]);
+      expect(await repo.findSeatByKeyHash({ sessionId, seatKeyHash: 'b'.repeat(64) })).toBeNull();
+      expect(await repo.findSeatByKeyHash({ sessionId, seatKeyHash: 'c'.repeat(64) })).not.toBeNull();
+      expect(await repo.findParticipantByGuest({ sessionId, guestId: 'guest-1' })).toBeNull();
+      expect((await repo.findParticipantByGuest({ sessionId, guestId: 'guest-2' }))?.id).toBe(lucas.id);
+    });
+  });
+
+  it('lets one device win when two resume with the same key', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, lucas } = await seatedLucas(ownerId);
+      await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'guest-1', seatKeyHash: 'b'.repeat(64) });
+      const resume = (guestId: string, hash: string) => repo.resumeSeat({
+        participantId: lucas.id, seatKeyHash: 'b'.repeat(64), guestId, newSeatKeyHash: hash, displayName: 'Lucas M.',
+      });
+
+      const outcomes = await Promise.all([resume('guest-2', 'c'.repeat(64)), resume('guest-3', 'd'.repeat(64))]);
+
+      expect(outcomes.filter((outcome) => outcome !== null)).toHaveLength(1);
+    });
+  });
+
+  it('refuses a device that already holds another name', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    await inTenant(tenantId, ownerId, async () => {
+      const { repo, sessionId, lucas, leaId } = await seatedLucas(ownerId);
+      await repo.seatStudent({ sessionId, participantIndex: 2, studentId: leaId, guestId: 'guest-lea', displayName: 'Léa' });
+      await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'guest-1', seatKeyHash: 'b'.repeat(64) });
+
+      await expect(repo.resumeSeat({
+        participantId: lucas.id, seatKeyHash: 'b'.repeat(64), guestId: 'guest-lea', newSeatKeyHash: 'c'.repeat(64), displayName: 'Lucas M.',
+      })).rejects.toBeInstanceOf(GuestAlreadySeatedError);
+    });
+  });
+});

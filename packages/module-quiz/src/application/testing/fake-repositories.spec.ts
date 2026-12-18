@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DomainError } from '@quetzal/core';
 import {
+  GuestAlreadySeatedError,
   JoinCodeAlreadyUsedError,
   ParticipantIndexTakenError,
   ParticipantNotFoundError,
@@ -326,5 +327,48 @@ describe('FakeSessionRepository', () => {
       expect(await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null })).toBeNull();
       expect((await repo.findById('s-1'))?.participants[0]?.score).toBe(0);
     });
+  });
+});
+
+/** Spec of step 2, E9: the double keeps the seat keys as the database does. */
+describe('FakeSessionRepository, seat keys', () => {
+  async function seated() {
+    const repo = new FakeSessionRepository();
+    repo.add(sessionOf({ id: 's-1', rosterId: 'roster-1' }));
+    const lucas = await repo.seatStudent({
+      sessionId: 's-1', participantIndex: 1, studentId: 'student-lucas', guestId: 'g-1', displayName: 'Lucas',
+    });
+    return { repo, lucas };
+  }
+
+  it('keys the holder seat only, finds it by its key, and a release clears it', async () => {
+    const { repo, lucas } = await seated();
+    expect(await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'g-other', seatKeyHash: 'h-0' })).toBe(false);
+    expect(await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'g-1', seatKeyHash: 'h-1' })).toBe(true);
+    expect(await repo.findSeatByKeyHash({ sessionId: 's-1', seatKeyHash: 'h-1' }))
+      .toEqual({ participantId: lucas.id, studentId: 'student-lucas', holderGuestId: 'g-1' });
+    await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'g-1' });
+    expect(await repo.findSeatByKeyHash({ sessionId: 's-1', seatKeyHash: 'h-1' })).toBeNull();
+  });
+
+  it('passes the seat to the new device, renews the key, and swaps the member', async () => {
+    const { repo, lucas } = await seated();
+    await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'g-1', seatKeyHash: 'h-1' });
+    const stale = { participantId: lucas.id, seatKeyHash: 'h-1', guestId: 'g-2', newSeatKeyHash: 'h-2', displayName: 'Lucas' };
+
+    expect(await repo.resumeSeat(stale)).toEqual({ formerHolderGuestId: 'g-1' });
+    expect(await repo.resumeSeat({ ...stale, guestId: 'g-3', newSeatKeyHash: 'h-3' })).toBeNull();
+    expect((await repo.findById('s-1'))?.seats[0]?.holderGuestId).toBe('g-2');
+    expect(await repo.findParticipantByGuest({ sessionId: 's-1', guestId: 'g-1' })).toBeNull();
+    expect((await repo.findParticipantByGuest({ sessionId: 's-1', guestId: 'g-2' }))?.id).toBe(lucas.id);
+  });
+
+  it('refuses a device that already holds another name', async () => {
+    const { repo, lucas } = await seated();
+    await repo.seatStudent({ sessionId: 's-1', participantIndex: 2, studentId: 'student-lea', guestId: 'g-lea', displayName: 'Léa' });
+    await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'g-1', seatKeyHash: 'h-1' });
+    await expect(repo.resumeSeat({
+      participantId: lucas.id, seatKeyHash: 'h-1', guestId: 'g-lea', newSeatKeyHash: 'h-2', displayName: 'Lucas',
+    })).rejects.toBeInstanceOf(GuestAlreadySeatedError);
   });
 });
