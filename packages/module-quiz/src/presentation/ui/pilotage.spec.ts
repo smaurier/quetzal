@@ -253,3 +253,17 @@ describe('adresseDEntree, séance liée à une classe', () => {
     expect(new URL(plain ?? '').searchParams.has('roster')).toBe(false);
   });
 });
+
+/** Spec of step 2, E13: in an evaluation each student moves on alone; the teacher opens no question. */
+describe('pilotage, evaluation', () => {
+  it('offers to open and to launch, then nothing but « Terminer »', () => {
+    expect(actionPrincipale(session({ status: 'brouillon', mode: 'evaluation' }), null, null)).toBe('open');
+    expect(actionPrincipale(session({ status: 'ouverte', mode: 'evaluation' }), null, null)).toBe('start');
+    expect(actionPrincipale(session({ status: 'en-cours', mode: 'evaluation' }), null, null)).toBeNull();
+  });
+
+  it('says that the students are writing', () => {
+    expect(etatDeSeance(session({ status: 'en-cours', mode: 'evaluation' }), null, null))
+      .toEqual({ cle: 'statusEvaluationRunning', valeurs: {} });
+  });
+});
