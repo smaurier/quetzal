@@ -266,6 +266,28 @@ describe('FakeSessionRepository', () => {
       expect((await repo.findById('s-1'))?.participants[0]?.score).toBe(0);
     });
 
+    /** Spec of step 2, E7: in an evaluation the answer is rewritten, the score follows. */
+    it('rewrites the one answer of a question, and moves the score by the difference', async () => {
+      const { repo, participant, sqId, score } = await avecUnParticipant();
+      await repo.rewriteAnswer(reponse(sqId, participant.id), { seatHolder: null });
+      const rewritten = await repo.rewriteAnswer({ ...reponse(sqId, participant.id), isCorrect: false, points: 0 }, { seatHolder: null });
+      expect(await repo.answersFor(sqId)).toEqual([rewritten]);
+      expect(await score()).toBe(0);
+    });
+
+    it('refuses to rewrite the answer of a device that no longer holds the name', async () => {
+      const repo = new FakeSessionRepository();
+      repo.add(sessionOf({ id: 's-1', rosterId: 'roster-1' }));
+      const lucas = await repo.seatStudent({
+        sessionId: 's-1', participantIndex: 1, studentId: 'student-lucas', guestId: 'g-1', displayName: 'Lucas',
+      });
+      await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'g-1' });
+      const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
+
+      await expect(repo.rewriteAnswer(reponse(sqId, lucas.id), { seatHolder: 'g-1' })).rejects.toBeInstanceOf(SeatNotHeldError);
+      expect(await repo.answersFor(sqId)).toEqual([]);
+    });
+
     it('une reponse en double ne touche pas au score', async () => {
       const { repo, participant, sqId, score } = await avecUnParticipant();
       await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });

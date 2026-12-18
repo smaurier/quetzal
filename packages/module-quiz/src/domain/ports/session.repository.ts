@@ -170,6 +170,12 @@ export interface SessionRepository {
    * séance liée.
    */
   enregistrerReponse(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow | null>;
+  /**
+   * Spec of step 2, E7: in an evaluation, the answer is rewritten while its question is open for the
+   * student. One row per question and participant still; the score moves by the difference of
+   * points. Same holder condition as `enregistrerReponse`, in the same write.
+   */
+  rewriteAnswer(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow>;
   answersFor(sessionQuestionId: string): Promise<readonly AnswerRow[]>;
   allAnswers(sessionId: string): Promise<readonly AnswerRow[]>;
 }
