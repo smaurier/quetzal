@@ -13,6 +13,7 @@ import {
   ParticipantIndexTakenError,
   GuestAlreadySeatedError,
   ParticipantNotFoundError,
+  SeatNotHeldError,
   SessionNotFoundError,
   StudentAlreadyHeldError,
 } from '../../domain/errors.js';
@@ -480,13 +481,17 @@ export class FakeSessionRepository implements SessionRepository {
     }));
   }
 
-  async enregistrerReponse(answer: NewAnswer): Promise<AnswerRow | null> {
+  async enregistrerReponse(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow | null> {
+    // Même ordre que l'adaptateur : l'écriture conditionnelle sur le participant, puis l'unicité.
+    if (!this.participantConnu(answer.participantId)) throw new ParticipantNotFoundError(answer.participantId);
+    if (condition.seatHolder !== null) {
+      const seat = this.sessionOfSeat(answer.participantId)?.seats.find((s) => s.participantId === answer.participantId);
+      if (seat?.holderGuestId !== condition.seatHolder) throw new SeatNotHeldError(answer.participantId);
+    }
     // ⛔ L'unicite est appliquee ICI aussi, parce que la base l'applique. Une
     // doublure plus permissive que la production ferait passer des tests de cas
     // d'usage qui echoueraient en vrai.
     if (this.dejaRepondu(answer)) return null;
-    // La base refuse un participant inconnu (P2025, traduite par l'adaptateur).
-    if (!this.participantConnu(answer.participantId)) throw new ParticipantNotFoundError(answer.participantId);
 
     const ligne: AnswerRow = { ...answer, id: nextId('answer') };
     this.answers.push(ligne);

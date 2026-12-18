@@ -158,8 +158,12 @@ export interface SessionRepository {
    * Rend `null` quand le participant a déjà répondu (l'unicité vit en base),
    * score inchangé : un rejeu ne doit jamais compter deux fois, ni une
    * réponse écrite rester sans ses points.
+   *
+   * `seatHolder` : dans une séance liée, l'invité qui doit tenir le nom au moment même de
+   * l'écriture, sinon `SeatNotHeldError` sans rien écrire (spec de l'étape 2, E10). `null` hors
+   * séance liée.
    */
-  enregistrerReponse(answer: NewAnswer): Promise<AnswerRow | null>;
+  enregistrerReponse(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow | null>;
   answersFor(sessionQuestionId: string): Promise<readonly AnswerRow[]>;
   allAnswers(sessionId: string): Promise<readonly AnswerRow[]>;
 }

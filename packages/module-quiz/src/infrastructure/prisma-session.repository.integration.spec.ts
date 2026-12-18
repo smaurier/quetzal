@@ -201,8 +201,8 @@ describe('PrismaSessionRepository (intégration)', () => {
       points: 1200,
     };
 
-    const premiere = await inTenant(tenantId, ownerId, () => repo.enregistrerReponse(base));
-    const seconde = await inTenant(tenantId, ownerId, () => repo.enregistrerReponse(base));
+    const premiere = await inTenant(tenantId, ownerId, () => repo.enregistrerReponse(base, { seatHolder: null }));
+    const seconde = await inTenant(tenantId, ownerId, () => repo.enregistrerReponse(base, { seatHolder: null }));
 
     expect(premiere).not.toBeNull();
     expect(seconde, 'la seconde est refusee, pas une exception').toBeNull();
@@ -347,7 +347,7 @@ describe('PrismaSessionRepository (intégration)', () => {
         optionId: 'o-1', value: null, isCorrect: true, elapsedMs: 1200, points: 1200,
       };
 
-      const ecrite = await dans(() => repo.enregistrerReponse(reponse));
+      const ecrite = await dans(() => repo.enregistrerReponse(reponse, { seatHolder: null }));
 
       expect(ecrite).toEqual({ ...reponse, id: ecrite?.id });
       expect(await dans(() => repo.answersFor(sqId))).toEqual([ecrite]);
@@ -431,20 +431,20 @@ describe('PrismaSessionRepository (intégration)', () => {
 
     it('une reponse acceptee incremente le score de ses points', async () => {
       const { repo, dans, reponse, score } = await uneQuestionEtUnParticipant('ATOM0001');
-      expect(await dans(() => repo.enregistrerReponse(reponse))).not.toBeNull();
+      expect(await dans(() => repo.enregistrerReponse(reponse, { seatHolder: null }))).not.toBeNull();
       expect(await score()).toBe(1200);
     });
 
     it('une reponse en double rend null et ne touche pas au score', async () => {
       const { repo, dans, reponse, score } = await uneQuestionEtUnParticipant('ATOM0002');
-      await dans(() => repo.enregistrerReponse(reponse));
-      expect(await dans(() => repo.enregistrerReponse({ ...reponse, points: 999 }))).toBeNull();
+      await dans(() => repo.enregistrerReponse(reponse, { seatHolder: null }));
+      expect(await dans(() => repo.enregistrerReponse({ ...reponse, points: 999 }, { seatHolder: null }))).toBeNull();
       expect(await score()).toBe(1200);
     });
 
     it('une reponse refusee par la base ne laisse aucun point', async () => {
       const { repo, dans, reponse, score, session } = await uneQuestionEtUnParticipant('ATOM0003');
-      await expect(dans(() => repo.enregistrerReponse({ ...reponse, sessionQuestionId: 'question-fantome' })))
+      await expect(dans(() => repo.enregistrerReponse({ ...reponse, sessionQuestionId: 'question-fantome' }, { seatHolder: null })))
         .rejects.toThrow(/foreign key|Foreign key/);
       expect(await score()).toBe(0);
       expect(await dans(() => repo.allAnswers(session.id))).toEqual([]);
@@ -452,7 +452,7 @@ describe('PrismaSessionRepository (intégration)', () => {
 
     it('traduit un participant inconnu en ParticipantNotFoundError, sans rien ecrire', async () => {
       const { repo, dans, reponse, sqId } = await uneQuestionEtUnParticipant('FANT0001');
-      await expect(dans(() => repo.enregistrerReponse({ ...reponse, participantId: 'participant-fantome' })))
+      await expect(dans(() => repo.enregistrerReponse({ ...reponse, participantId: 'participant-fantome' }, { seatHolder: null })))
         .rejects.toBeInstanceOf(ParticipantNotFoundError);
       expect(await dans(() => repo.answersFor(sqId))).toEqual([]);
     });
@@ -536,7 +536,7 @@ describe('PrismaSessionRepository (intégration)', () => {
 
     it('un autre locataire ne voit ni les reponses ni les membres, et ne marque rien', async () => {
       const { repo, dans, reponse, sqId, session, score } = await uneQuestionEtUnParticipant('VOIS0001');
-      await dans(() => repo.enregistrerReponse(reponse));
+      await dans(() => repo.enregistrerReponse(reponse, { seatHolder: null }));
       const voisin = await seedTenant();
       const chezLeVoisin = <T>(fn: () => Promise<T>) => inTenant(voisin.tenantId, voisin.ownerId, fn);
 
@@ -549,7 +549,7 @@ describe('PrismaSessionRepository (intégration)', () => {
       expect(await chezLeVoisin(() => repo.findParticipantByGuest({ sessionId: session.id, guestId: 'g-1' })))
         .toBeNull();
 
-      await expect(chezLeVoisin(() => repo.enregistrerReponse({ ...reponse, points: 50 })))
+      await expect(chezLeVoisin(() => repo.enregistrerReponse({ ...reponse, points: 50 }, { seatHolder: null })))
         .rejects.toBeInstanceOf(ParticipantNotFoundError);
       await expect(chezLeVoisin(() => repo.ajouterParticipant({
         sessionId: session.id, participantIndex: 2, guestId: 'g-9', displayName: 'Intrus',
@@ -584,7 +584,7 @@ describe('PrismaSessionRepository (intégration)', () => {
       await dans(() => repo.enregistrerReponse({
         sessionQuestionId: sqId, participantId: participant.id, authorGuestId: 'g-1',
         optionId: null, value: 'silla', isCorrect: true, elapsedMs: 900, points: 1100,
-      }));
+      }, { seatHolder: null }));
       return { tenantId, dans, banques, banqueId: banque.id, repo, sessionId: session.id };
     }
 

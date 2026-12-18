@@ -127,7 +127,7 @@ describe('PrismaSessionRepository, séance liée à une classe (intégration)', 
       await repo.enregistrerReponse({
         sessionQuestionId: question?.id ?? '', participantId: participant.id, authorGuestId: 'guest-1',
         optionId: 'o-1', value: null, isCorrect: true, elapsedMs: 900, points: 1,
-      });
+      }, { seatHolder: null });
 
       await repo.releaseStudentSeat({ participantId: participant.id, holderGuestId: 'guest-1' });
 

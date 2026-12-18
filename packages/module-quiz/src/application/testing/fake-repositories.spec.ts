@@ -211,7 +211,7 @@ describe('FakeSessionRepository', () => {
       repo.add(sessionOf({ id: 's-1' }));
       const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
       const participant = await repo.ajouterParticipant(place('s-1', 1));
-      const ligne = await repo.enregistrerReponse(reponse(sqId, participant.id));
+      const ligne = await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });
       if (ligne === null) throw new Error('reponse refusee');
       ligne.points = 0;
       ((await repo.answersFor(sqId))[0] as unknown as Mutable).points = -1;
@@ -232,19 +232,19 @@ describe('FakeSessionRepository', () => {
 
     it('refuse une seconde reponse du meme participant a la meme question', async () => {
       const { repo, participant, sqId } = await avecUnParticipant();
-      expect(await repo.enregistrerReponse(reponse(sqId, participant.id))).not.toBeNull();
-      expect(await repo.enregistrerReponse(reponse(sqId, participant.id))).toBeNull();
+      expect(await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null })).not.toBeNull();
+      expect(await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null })).toBeNull();
     });
 
     it('ajoute les points d une reponse acceptee au score du participant', async () => {
       const { repo, participant, sqId, score } = await avecUnParticipant();
-      await repo.enregistrerReponse(reponse(sqId, participant.id));
+      await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });
       expect(await score()).toBe(1000);
     });
 
     it('refuse un participant inconnu, comme la base, sans rien ecrire', async () => {
       const { repo, sqId } = await avecUnParticipant();
-      const echec = repo.enregistrerReponse(reponse(sqId, 'participant-fantome'));
+      const echec = repo.enregistrerReponse(reponse(sqId, 'participant-fantome'), { seatHolder: null });
       await expect(echec).rejects.toBeInstanceOf(ParticipantNotFoundError);
       expect(await repo.answersFor(sqId)).toEqual([]);
     });
@@ -268,8 +268,8 @@ describe('FakeSessionRepository', () => {
 
     it('une reponse en double ne touche pas au score', async () => {
       const { repo, participant, sqId, score } = await avecUnParticipant();
-      await repo.enregistrerReponse(reponse(sqId, participant.id));
-      await repo.enregistrerReponse(reponse(sqId, participant.id));
+      await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });
+      await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });
       expect(await score()).toBe(1000);
     });
   });
@@ -301,7 +301,7 @@ describe('FakeSessionRepository', () => {
       const participant = await repo.ajouterParticipant(place('s-1', 1));
       const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
       repo.poserReponse(reponse(sqId, participant.id));
-      expect(await repo.enregistrerReponse(reponse(sqId, participant.id))).toBeNull();
+      expect(await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null })).toBeNull();
       expect((await repo.findById('s-1'))?.participants[0]?.score).toBe(0);
     });
   });

@@ -10,6 +10,7 @@ import {
   ParticipantIndexTakenError,
   GuestAlreadySeatedError,
   ParticipantNotFoundError,
+  SeatNotHeldError,
   SessionNotFoundError,
   StudentAlreadyHeldError,
 } from '../domain/errors.js';
@@ -218,6 +219,12 @@ export function lireSession(ligne: LigneSession): Session {
   };
 }
 
+/** What an answer writes, inside its transaction. */
+interface AnswerWrites {
+  quiz_Participant: { updateMany(args: unknown): Promise<{ count: number }> };
+  quiz_Answer: { create(args: unknown): Promise<AnswerRow> };
+}
+
 /**
  * ⛔ `findFirst` et les variantes `*Many`, jamais `findUnique` ni `update` :
  * les tables ont une clé composite `@@id([id, tenantId])` et l'extension de
@@ -241,11 +248,11 @@ export class PrismaSessionRepository implements SessionRepository {
       quiz_Participant: {
         findFirst(args: unknown): Promise<LigneParticipant | null>;
         create(args: unknown): Promise<LigneParticipant>;
-        update(args: unknown): Promise<{ answers: AnswerRow[] }>;
         updateMany(args: unknown): Promise<{ count: number }>;
       };
       quiz_Answer: { findMany(args: unknown): Promise<AnswerRow[]> };
       quiz_Member: { create(args: unknown): Promise<unknown>; deleteMany(args: unknown): Promise<unknown> };
+      $transaction<T>(write: (tx: AnswerWrites) => Promise<T>): Promise<T>;
     };
   }
 
@@ -513,32 +520,33 @@ export class PrismaSessionRepository implements SessionRepository {
   }
 
   /**
-   * Une seule écriture imbriquée depuis le participant : la réponse et
-   * l'incrément réussissent ou échouent ensemble. `update` exige le sélecteur
-   * composite `id_tenantId`, que l'extension ne sait pas poser : il est
-   * fourni ici, et l'extension ajoute de toute façon son `tenantId` à plat.
+   * One transaction: the score and the answer succeed or fail together.
+   *
+   * ⛔ Spec of step 2, E10: the first write is conditional on the holder, and it takes the
+   * participant's row lock. A release writes the same row, so it either waits for this answer, or
+   * this answer finds the holder changed. A read followed by a write would let the answer of a
+   * released device in.
    */
-  async enregistrerReponse(answer: NewAnswer): Promise<AnswerRow | null> {
-    const { participantId, ...reponse } = answer;
-    const id = newId();
+  async enregistrerReponse(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow | null> {
+    const { participantId } = answer;
     try {
-      const ligne = await this.prisma.quiz_Participant.update({
-        where: { id_tenantId: { id: participantId, tenantId: getCurrentTenant().tenantId } },
-        data: {
-          score: { increment: answer.points },
-          answers: { create: { id, ...reponse } },
-        },
-        select: { answers: { where: { id }, select: COLONNES_REPONSE } },
+      return await this.prisma.$transaction(async (tx) => {
+        const held = await tx.quiz_Participant.updateMany({
+          where: { id: participantId, ...(condition.seatHolder === null ? {} : { holderGuestId: condition.seatHolder }) },
+          data: { score: { increment: answer.points } },
+        });
+        if (held.count === 0) {
+          throw condition.seatHolder === null
+            ? new ParticipantNotFoundError(participantId)
+            : new SeatNotHeldError(participantId);
+        }
+        return tx.quiz_Answer.create({ data: { id: newId(), ...answer }, select: COLONNES_REPONSE });
       });
-      const ecrite = ligne.answers[0];
-      if (ecrite === undefined) throw new SessionNotFoundError(`réponse ${id} introuvable après écriture`);
-      return ecrite;
     } catch (err) {
       // ⛔ Rendu `null` et NON laissé remonter : deux doigts sur un téléphone
       // d'élève suffisent à déclencher deux émissions, et un 500 sur un
       // double-appui serait un défaut de produit.
       if (violeLUnicite(err, 'sessionQuestionId', 'participantId')) return null;
-      if (manqueLeParticipant(err)) throw new ParticipantNotFoundError(participantId);
       throw err;
     }
   }

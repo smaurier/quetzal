@@ -115,8 +115,8 @@ describe('QuizBroadcaster, scores pendant une question ouverte', () => {
       sessionQuestionId, participantId: ana.id, authorGuestId: 'g-1',
       optionId: 'o', value: null, isCorrect: true, elapsedMs: 900, points,
     });
-    await sessions.enregistrerReponse(juste(fermee.id, 500));
-    await sessions.enregistrerReponse(juste(ouverte.id, 1200));
+    await sessions.enregistrerReponse(juste(fermee.id, 500), { seatHolder: null });
+    await sessions.enregistrerReponse(juste(ouverte.id, 1200), { seatHolder: null });
     return { sessions, diffuseur, emis, ouverte };
   }
 
@@ -171,7 +171,7 @@ describe('QuizBroadcaster, course entre deux lectures', () => {
     const juste = (sessionQuestionId: string, points: number) => sessions.enregistrerReponse({
       sessionQuestionId, participantId: ana.id, authorGuestId: 'g-1',
       optionId: 'o', value: null, isCorrect: true, elapsedMs: 900, points,
-    });
+    }, { seatHolder: null });
     await juste(fermee.id, 500);
     sessions.enVol = () => juste(ouverte.id, 1200);
 

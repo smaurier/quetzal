@@ -99,7 +99,7 @@ export class AnswerQuestionUseCase {
       isCorrect,
       elapsedMs,
       points,
-    });
+    }, { seatHolder: session.rosterId === null ? null : input.guestId });
     if (ligne === null) throw new AlreadyAnsweredError(input.participantId);
 
     if (this.eventBus !== undefined) {
