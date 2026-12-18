@@ -237,3 +237,10 @@ export class GestureNotAllowedError extends DomainError {
     super(`Geste refusé par les réglages de l'évaluation : ${gesture}`);
   }
 }
+
+/** Spec of step 2, E9: the key is unknown, was served already, or its name was released. */
+export class SeatKeyRejectedError extends DomainError {
+  constructor(sessionId: string) {
+    super(`Clé de place refusée dans la séance ${sessionId}`);
+  }
+}

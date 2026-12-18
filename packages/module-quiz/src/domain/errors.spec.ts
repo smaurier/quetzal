@@ -38,6 +38,7 @@ import {
   EvaluationNotRunningError,
   AttemptClosedError,
   GestureNotAllowedError,
+  SeatKeyRejectedError,
 } from './errors';
 
 /**
@@ -85,6 +86,7 @@ describe('erreurs du domaine quiz', () => {
     new EvaluationNotRunningError('ouverte'),
     new AttemptClosedError('submitted'),
     new GestureNotAllowedError('next'),
+    new SeatKeyRejectedError('s-1'),
   ];
 
   it('heritent toutes de DomainError', () => {
