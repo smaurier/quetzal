@@ -195,3 +195,10 @@ export class RosterInUseError extends DomainError {
     super(`Une séance non terminée se sert de ${target} : la terminer ou la supprimer d'abord`);
   }
 }
+
+/** Spec of step 2, E2, E3 and E5: the settings of an evaluation do not hold together. */
+export class InvalidEvaluationSettingsError extends DomainError {
+  constructor(reason: string) {
+    super(`Réglages d'évaluation refusés : ${reason}`);
+  }
+}
