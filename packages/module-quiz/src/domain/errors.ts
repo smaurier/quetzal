@@ -209,3 +209,17 @@ export class AttemptNotFoundError extends DomainError {
     super(`Aucune copie pour le participant ${participantId}`);
   }
 }
+
+/** Spec of step 2: a gesture of the copy, on a session that is not an evaluation. */
+export class NotAnEvaluationError extends DomainError {
+  constructor(sessionId: string) {
+    super(`La séance ${sessionId} n'est pas une évaluation`);
+  }
+}
+
+/** Spec of step 2, E4: « Commencer » waits for the teacher to launch, and nothing starts once it ended. */
+export class EvaluationNotRunningError extends DomainError {
+  constructor(status: string) {
+    super(`L'évaluation n'est pas en cours (${status})`);
+  }
+}

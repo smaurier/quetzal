@@ -34,6 +34,8 @@ import {
   RosterInUseError,
   InvalidEvaluationSettingsError,
   AttemptNotFoundError,
+  NotAnEvaluationError,
+  EvaluationNotRunningError,
 } from './errors';
 
 /**
@@ -77,6 +79,8 @@ describe('erreurs du domaine quiz', () => {
     new RosterInUseError('la classe r-1'),
     new InvalidEvaluationSettingsError('timing missing'),
     new AttemptNotFoundError('p-1'),
+    new NotAnEvaluationError('s-1'),
+    new EvaluationNotRunningError('ouverte'),
   ];
 
   it('heritent toutes de DomainError', () => {
