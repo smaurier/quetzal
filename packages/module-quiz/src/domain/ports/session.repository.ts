@@ -1,4 +1,5 @@
 import type { AnswerMode } from '../answer-mode.js';
+import type { EvaluationSettings } from '../evaluation-timings.js';
 import type { SessionMode } from '../session-mode.js';
 import type { SessionStatus } from '../session-status.js';
 import type { ReglesDeSaisie } from '../normalisation.js';
@@ -55,7 +56,11 @@ export interface Session {
   maxParticipants: number;
   joinCode: string;
   defaultTimeLimit: number | null;
+  /** Spec of step 2, § 5: set exactly when the mode is `evaluation`. */
+  evaluation: EvaluationSettings | null;
   guestLocale: string | null;
+  /** E6: a copy closes when its session ends. */
+  finishedAt: Date | null;
   questions: readonly FrozenQuestion[];
   participants: readonly Participant[];
 }
@@ -85,6 +90,7 @@ export interface SessionRepository {
     joinCode: string;
     createdBy: string;
     rosterId?: string;
+    evaluation?: EvaluationSettings;
   }): Promise<Session>;
 
   findById(sessionId: string): Promise<Session | null>;

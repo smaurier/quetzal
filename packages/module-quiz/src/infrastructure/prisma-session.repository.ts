@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { newId, Prisma } from '@quetzal/db';
 import { getCurrentTenant, getTenantScopedPrisma } from '@quetzal/core';
 import { isAnswerMode } from '../domain/answer-mode.js';
+import { isEvaluationTiming, type EvaluationSettings } from '../domain/evaluation-timings.js';
 import { isSessionMode } from '../domain/session-mode.js';
 import { isSessionStatus } from '../domain/session-status.js';
 import {
@@ -91,8 +92,18 @@ interface LigneQuestion {
 export interface LigneSession {
   id: string; deckId: string | null; rosterId: string | null; mode: string; status: string;
   maxParticipants: number; joinCode: string;
-  defaultTimeLimit: number | null; guestLocale: string | null;
+  defaultTimeLimit: number | null;
+  evaluationTiming: string | null; globalTimeLimit: number | null; allowGoBack: boolean;
+  guestLocale: string | null; finishedAt: Date | null;
   questions: LigneQuestion[]; participants: LigneParticipant[];
+}
+
+function lireEvaluation(ligne: LigneSession): EvaluationSettings | null {
+  if (ligne.mode !== 'evaluation') return null;
+  if (ligne.evaluationTiming === null || !isEvaluationTiming(ligne.evaluationTiming)) {
+    throw new SessionNotFoundError(`${ligne.id} (réglage inconnu : ${String(ligne.evaluationTiming)})`);
+  }
+  return { timing: ligne.evaluationTiming, globalTimeLimit: ligne.globalTimeLimit, allowGoBack: ligne.allowGoBack };
 }
 
 /**
@@ -200,7 +211,9 @@ export function lireSession(ligne: LigneSession): Session {
     maxParticipants: ligne.maxParticipants,
     joinCode: ligne.joinCode,
     defaultTimeLimit: ligne.defaultTimeLimit,
+    evaluation: lireEvaluation(ligne),
     guestLocale: ligne.guestLocale,
+    finishedAt: ligne.finishedAt,
     // Trié ici en plus de l'`orderBy` : sans ORDER BY, Postgres ne garantit
     // aucun ordre. Mesuré le 13/11, retirer les deux gardes des questions ne
     // fait rougir aucun test : l'index unique (sessionId, rank) rend l'ordre
@@ -271,6 +284,7 @@ export class PrismaSessionRepository implements SessionRepository {
     joinCode: string;
     createdBy: string;
     rosterId?: string;
+    evaluation?: EvaluationSettings;
   }): Promise<Session> {
     const id = newId();
     try {
@@ -299,6 +313,9 @@ export class PrismaSessionRepository implements SessionRepository {
         joinCode: input.joinCode,
         createdBy: input.createdBy,
         rosterId: input.rosterId ?? null,
+        evaluationTiming: input.evaluation?.timing ?? null,
+        globalTimeLimit: input.evaluation?.globalTimeLimit ?? null,
+        allowGoBack: input.evaluation?.allowGoBack ?? false,
       },
     });
   }

@@ -6,6 +6,10 @@
 export const EVALUATION_TIMINGS = ['none', 'per_question', 'global'] as const;
 export type EvaluationTiming = (typeof EVALUATION_TIMINGS)[number];
 
+export function isEvaluationTiming(value: string): value is EvaluationTiming {
+  return (EVALUATION_TIMINGS as readonly string[]).includes(value);
+}
+
 /** Seconds. */
 export const EVALUATION_QUESTION_TIME_LIMIT_MIN = 5;
 export const EVALUATION_QUESTION_TIME_LIMIT_MAX = 1_800;

@@ -7,6 +7,7 @@ import type {
   SessionRepository,
   StudentSeat,
 } from '../../domain/ports/session.repository.js';
+import type { EvaluationSettings } from '../../domain/evaluation-timings.js';
 import type { SessionStatus } from '../../domain/session-status.js';
 import {
   JoinCodeAlreadyUsedError,
@@ -193,7 +194,9 @@ export function sessionOf(overrides: Partial<Session> = {}): Session {
     maxParticipants: 6,
     joinCode: 'ABCD1234',
     defaultTimeLimit: 20,
+    evaluation: null,
     guestLocale: null,
+    finishedAt: null,
     questions: [frozenQuestionOf(1), frozenQuestionOf(2)],
     participants: [],
     ...overrides,
@@ -278,6 +281,7 @@ export class FakeSessionRepository implements SessionRepository {
     joinCode: string;
     createdBy: string;
     rosterId?: string;
+    evaluation?: EvaluationSettings;
   }): Promise<Session> {
     // La base refuse un joinCode en double dans un locataire (@@unique([joinCode, tenantId])).
     if ([...this.sessions.values()].some((s) => s.joinCode === input.joinCode)) {
@@ -291,6 +295,7 @@ export class FakeSessionRepository implements SessionRepository {
       status: 'brouillon',
       maxParticipants: input.maxParticipants,
       defaultTimeLimit: input.defaultTimeLimit,
+      evaluation: input.evaluation ?? null,
       guestLocale: input.guestLocale,
       joinCode: input.joinCode,
       questions: [],
@@ -315,7 +320,8 @@ export class FakeSessionRepository implements SessionRepository {
   }
 
   async setStatus(sessionId: string, status: SessionStatus): Promise<void> {
-    this.muter(sessionId, (session) => ({ ...session, status }));
+    // Comme l'adaptateur : la fin d'une séance est datée, une copie se clôt à cet instant (E6).
+    this.muter(sessionId, (session) => ({ ...session, status, ...(status === 'terminee' ? { finishedAt: new Date() } : {}) }));
   }
 
   async demarrer(
