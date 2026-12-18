@@ -327,7 +327,8 @@ clé de place après une prise de nom ou une reprise.
 **Événements** : le contrat du quiz vit dans le noyau
 (`packages/core/src/events/quiz.ts`, D7 de la spec du quiz). `quiz.session.started`
 y admet désormais le mode `evaluation`. Aucun événement nouveau : aucun abonné
-n'en a besoin.
+n'en a besoin. Une réponse d'évaluation, réécrite à chaque changement, n'émet
+pas `quiz.answer.recorded` : personne ne l'écoute, et elle le noierait.
 
 Catalogues `fr`, `en`, `es`, parité obligatoire.
 

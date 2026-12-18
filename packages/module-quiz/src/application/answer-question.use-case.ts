@@ -141,7 +141,7 @@ export class AnswerQuestionUseCase {
  * mode) est comptée FAUSSE par `estJuste`, jamais refusée. Seule l'absence des
  * deux champs l'est : la ligne violerait `Quiz_Answer_option_ou_valeur_check`.
  */
-function ecritureDe(input: { optionId?: string; value?: string }): {
+export function ecritureDe(input: { optionId?: string; value?: string }): {
   optionId: string | null;
   value: string | null;
 } {
@@ -151,7 +151,7 @@ function ecritureDe(input: { optionId?: string; value?: string }): {
   return { optionId: input.optionId ?? null, value: input.value ?? null };
 }
 
-function jouable(question: FrozenQuestion): QuestionJouable {
+export function jouable(question: FrozenQuestion): QuestionJouable {
   if (question.answerMode === 'choix') {
     return {
       answerMode: 'choix',
