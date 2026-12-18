@@ -27,10 +27,13 @@ export function secondesRestantes(echeanceMs: number, maintenantMs: number): num
  * onglet mis en arrière-plan gèle ses minuteurs, donc dix secondes peuvent
  * passer d'un bloc au retour.
  */
-export function jalonAtteint(restant: number | null, precedent: number | null): number | null {
+export function jalonAtteint(
+  restant: number | null,
+  precedent: number | null,
+  jalons: readonly number[] = JALONS_SECONDES): number | null {
   if (restant === null || precedent === null) return null;
 
-  const franchis = JALONS_SECONDES.filter((jalon) => restant <= jalon && precedent > jalon);
+  const franchis = jalons.filter((jalon) => restant <= jalon && precedent > jalon);
   if (franchis.length === 0) return null;
   return Math.min(...franchis);
 }
