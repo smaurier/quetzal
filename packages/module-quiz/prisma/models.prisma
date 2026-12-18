@@ -104,6 +104,13 @@ model Quiz_Session {
   /// `Quiz_SessionQuestion.timeLimitResolved` (D10). La garder ici ne contredit
   /// donc pas D10, qui interdit que le délai FAISANT FOI y vive.
   defaultTimeLimit Int?
+  /// Spec de l'étape 2, E3 : `none`, `per_question` ou `global`, rempli si et
+  /// seulement si le mode est `evaluation` (CHECK écrite à la main).
+  evaluationTiming String?  @db.VarChar(12)
+  /// Secondes, de 60 à 14 400, rempli si et seulement si le temps est global.
+  globalTimeLimit  Int?
+  /// E5 : jamais en temps par question, ni hors évaluation.
+  allowGoBack      Boolean  @default(false)
   guestLocale     String?  @db.VarChar(5)
   createdBy       String
   createdAt       DateTime @default(now())
@@ -166,8 +173,9 @@ model Quiz_SessionQuestion {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  session Quiz_Session   @relation(fields: [sessionId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  answers Quiz_Answer[]
+  session      Quiz_Session           @relation(fields: [sessionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  answers      Quiz_Answer[]
+  seenInCopies Quiz_AttemptQuestion[]
 
   @@id([id, tenantId])
   @@unique([sessionId, rank, tenantId])
@@ -193,6 +201,9 @@ model Quiz_Participant {
   /// prendre est une écriture conditionnelle « là où il est vide » : de deux
   /// appareils qui visent le même nom libéré, un seul l'obtient.
   holderGuestId    String?
+  /// Spec de l'étape 2, E9 : l'empreinte SHA-256 de la clé de place, jamais la
+  /// clé. Effacée quand l'enseignante libère le nom.
+  seatKeyHash      String?  @db.VarChar(64)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -200,6 +211,7 @@ model Quiz_Participant {
   student Quiz_Student?  @relation(fields: [studentId, tenantId], references: [id, tenantId], onDelete: Cascade)
   members Quiz_Member[]
   answers Quiz_Answer[]
+  attempt Quiz_Attempt?
 
   @@id([id, tenantId])
   @@unique([sessionId, participantIndex, tenantId])
@@ -209,7 +221,57 @@ model Quiz_Participant {
   /// et deux `claim` simultanés la passaient). Les NULL restent distincts : un nom libéré n'en gêne
   /// aucun autre.
   @@unique([sessionId, holderGuestId, tenantId])
+  @@unique([sessionId, seatKeyHash, tenantId])
   @@index([tenantId, sessionId])
+}
+
+/// La copie d'un élève dans une évaluation (spec de l'étape 2, § 5).
+model Quiz_Attempt {
+  id               String
+  tenantId         String
+  participantId    String
+  startedAt        DateTime
+  /// Temps global seulement, aménagement compris.
+  deadlineAt       DateTime?
+  /// L'aménagement COPIÉ au départ (E4) : modifier la fiche de l'élève pendant
+  /// l'épreuve ne change plus rien. Mêmes CHECK que `Quiz_Student`.
+  extraTimeKind    String    @db.VarChar(10)
+  extraTimePercent Int?
+  submittedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  participant Quiz_Participant       @relation(fields: [participantId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  questions   Quiz_AttemptQuestion[]
+
+  @@id([id, tenantId])
+  @@unique([participantId, tenantId])
+  @@index([tenantId])
+}
+
+/// Une question telle que l'élève l'a vue.
+model Quiz_AttemptQuestion {
+  id                String
+  tenantId          String
+  attemptId         String
+  sessionQuestionId String
+  /// Sa première ouverture pour cet élève.
+  openedAt          DateTime
+  /// Temps par question seulement, aménagement compris.
+  deadlineAt        DateTime?
+  /// Passage linéaire : l'élève est passé à la suivante.
+  closedAt          DateTime?
+  /// « À revoir » (E5).
+  flagged           Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  attempt         Quiz_Attempt         @relation(fields: [attemptId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  sessionQuestion Quiz_SessionQuestion @relation(fields: [sessionQuestionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@id([id, tenantId])
+  @@unique([attemptId, sessionQuestionId, tenantId])
+  @@index([tenantId, attemptId])
 }
 
 /// L'invité derrière un participant. Permet de garder l'AUTEUR d'une réponse

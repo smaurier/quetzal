@@ -7,12 +7,14 @@ import type {
   SessionRepository,
   StudentSeat,
 } from '../../domain/ports/session.repository.js';
+import type { EvaluationSettings } from '../../domain/evaluation-timings.js';
 import type { SessionStatus } from '../../domain/session-status.js';
 import {
   JoinCodeAlreadyUsedError,
   ParticipantIndexTakenError,
   GuestAlreadySeatedError,
   ParticipantNotFoundError,
+  SeatNotHeldError,
   SessionNotFoundError,
   StudentAlreadyHeldError,
 } from '../../domain/errors.js';
@@ -192,7 +194,9 @@ export function sessionOf(overrides: Partial<Session> = {}): Session {
     maxParticipants: 6,
     joinCode: 'ABCD1234',
     defaultTimeLimit: 20,
+    evaluation: null,
     guestLocale: null,
+    finishedAt: null,
     questions: [frozenQuestionOf(1), frozenQuestionOf(2)],
     participants: [],
     ...overrides,
@@ -209,6 +213,8 @@ export class FakeSessionRepository implements SessionRepository {
   private readonly sessions = new Map<string, Session>();
   private readonly answers: AnswerRow[] = [];
   private readonly membres = new Map<string, Map<string, string>>();
+  /** Spec of step 2, E9: the hash of each seat's key, by participant. */
+  private readonly seatKeys = new Map<string, string>();
 
   add(session: Session): void {
     this.sessions.set(session.id, structuredClone(session));
@@ -277,6 +283,7 @@ export class FakeSessionRepository implements SessionRepository {
     joinCode: string;
     createdBy: string;
     rosterId?: string;
+    evaluation?: EvaluationSettings;
   }): Promise<Session> {
     // La base refuse un joinCode en double dans un locataire (@@unique([joinCode, tenantId])).
     if ([...this.sessions.values()].some((s) => s.joinCode === input.joinCode)) {
@@ -290,6 +297,7 @@ export class FakeSessionRepository implements SessionRepository {
       status: 'brouillon',
       maxParticipants: input.maxParticipants,
       defaultTimeLimit: input.defaultTimeLimit,
+      evaluation: input.evaluation ?? null,
       guestLocale: input.guestLocale,
       joinCode: input.joinCode,
       questions: [],
@@ -314,7 +322,8 @@ export class FakeSessionRepository implements SessionRepository {
   }
 
   async setStatus(sessionId: string, status: SessionStatus): Promise<void> {
-    this.muter(sessionId, (session) => ({ ...session, status }));
+    // Comme l'adaptateur : la fin d'une séance est datée, une copie se clôt à cet instant (E6).
+    this.muter(sessionId, (session) => ({ ...session, status, ...(status === 'terminee' ? { finishedAt: new Date() } : {}) }));
   }
 
   async demarrer(
@@ -466,7 +475,43 @@ export class FakeSessionRepository implements SessionRepository {
     if (session === undefined || seat?.holderGuestId !== input.holderGuestId) return false;
     this.setHolder(session.id, input.participantId, null);
     this.membres.get(input.participantId)?.delete(input.holderGuestId);
+    this.seatKeys.delete(input.participantId);
     return true;
+  }
+
+  async setSeatKeyHash(input: { participantId: string; holderGuestId: string; seatKeyHash: string }): Promise<boolean> {
+    const seat = this.sessionOfSeat(input.participantId)?.seats.find((s) => s.participantId === input.participantId);
+    if (seat?.holderGuestId !== input.holderGuestId) return false;
+    this.seatKeys.set(input.participantId, input.seatKeyHash);
+    return true;
+  }
+
+  async findSeatByKeyHash(input: { sessionId: string; seatKeyHash: string }): Promise<StudentSeat | null> {
+    const seat = this.sessions.get(input.sessionId)?.seats
+      .find((candidate) => this.seatKeys.get(candidate.participantId) === input.seatKeyHash);
+    return seat === undefined ? null : { ...seat };
+  }
+
+  async resumeSeat(input: {
+    participantId: string;
+    seatKeyHash: string;
+    guestId: string;
+    newSeatKeyHash: string;
+    displayName: string;
+  }): Promise<{ formerHolderGuestId: string | null } | null> {
+    const session = this.sessionOfSeat(input.participantId);
+    const seat = session?.seats.find((candidate) => candidate.participantId === input.participantId);
+    if (session === undefined || seat === undefined || this.seatKeys.get(input.participantId) !== input.seatKeyHash) return null;
+    if (session.seats.some((candidate) => candidate.participantId !== input.participantId && candidate.holderGuestId === input.guestId)) {
+      throw new GuestAlreadySeatedError(seat.studentId);
+    }
+    this.setHolder(session.id, input.participantId, input.guestId);
+    this.seatKeys.set(input.participantId, input.newSeatKeyHash);
+    const members = this.membres.get(input.participantId) ?? new Map<string, string>();
+    if (seat.holderGuestId !== null) members.delete(seat.holderGuestId);
+    members.set(input.guestId, input.displayName);
+    this.membres.set(input.participantId, members);
+    return { formerHolderGuestId: seat.holderGuestId };
   }
 
   private sessionOfSeat(participantId: string): Session | undefined {
@@ -480,18 +525,42 @@ export class FakeSessionRepository implements SessionRepository {
     }));
   }
 
-  async enregistrerReponse(answer: NewAnswer): Promise<AnswerRow | null> {
+  async enregistrerReponse(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow | null> {
+    // Même ordre que l'adaptateur : l'écriture conditionnelle sur le participant, puis l'unicité.
+    this.exigerLePorteur(answer.participantId, condition);
     // ⛔ L'unicite est appliquee ICI aussi, parce que la base l'applique. Une
     // doublure plus permissive que la production ferait passer des tests de cas
     // d'usage qui echoueraient en vrai.
     if (this.dejaRepondu(answer)) return null;
-    // La base refuse un participant inconnu (P2025, traduite par l'adaptateur).
-    if (!this.participantConnu(answer.participantId)) throw new ParticipantNotFoundError(answer.participantId);
 
     const ligne: AnswerRow = { ...answer, id: nextId('answer') };
     this.answers.push(ligne);
     this.ajouterAuScore(answer.participantId, answer.points);
     return { ...ligne };
+  }
+
+  async rewriteAnswer(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow> {
+    this.exigerLePorteur(answer.participantId, condition);
+    const index = this.answers.findIndex(
+      (a) => a.sessionQuestionId === answer.sessionQuestionId && a.participantId === answer.participantId);
+    const previous = index === -1 ? undefined : this.answers[index];
+    const ligne: AnswerRow = { ...answer, id: previous?.id ?? nextId('answer') };
+    if (index === -1) this.answers.push(ligne);
+    else this.answers[index] = ligne;
+    this.ajouterAuScore(answer.participantId, answer.points - (previous?.points ?? 0));
+    return { ...ligne };
+  }
+
+  /** Préparation de test, hors port : la séance d'un participant, pour la doublure des copies. */
+  sessionIdOf(participantId: string): string | undefined {
+    return [...this.sessions.values()].find((s) => s.participants.some((p) => p.id === participantId))?.id;
+  }
+
+  private exigerLePorteur(participantId: string, condition: { seatHolder: string | null }): void {
+    if (!this.participantConnu(participantId)) throw new ParticipantNotFoundError(participantId);
+    if (condition.seatHolder === null) return;
+    const seat = this.sessionOfSeat(participantId)?.seats.find((s) => s.participantId === participantId);
+    if (seat?.holderGuestId !== condition.seatHolder) throw new SeatNotHeldError(participantId);
   }
 
   private ajouterAuScore(participantId: string, points: number): void {

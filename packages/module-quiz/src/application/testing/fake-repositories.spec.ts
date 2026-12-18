@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { DomainError } from '@quetzal/core';
 import {
+  GuestAlreadySeatedError,
   JoinCodeAlreadyUsedError,
   ParticipantIndexTakenError,
   ParticipantNotFoundError,
+  SeatNotHeldError,
   SessionNotFoundError,
 } from '../../domain/errors.js';
 import { FakeSessionRepository, frozenQuestionOf, sessionOf } from './fake-repositories.js';
@@ -210,7 +212,7 @@ describe('FakeSessionRepository', () => {
       repo.add(sessionOf({ id: 's-1' }));
       const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
       const participant = await repo.ajouterParticipant(place('s-1', 1));
-      const ligne = await repo.enregistrerReponse(reponse(sqId, participant.id));
+      const ligne = await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });
       if (ligne === null) throw new Error('reponse refusee');
       ligne.points = 0;
       ((await repo.answersFor(sqId))[0] as unknown as Mutable).points = -1;
@@ -231,27 +233,66 @@ describe('FakeSessionRepository', () => {
 
     it('refuse une seconde reponse du meme participant a la meme question', async () => {
       const { repo, participant, sqId } = await avecUnParticipant();
-      expect(await repo.enregistrerReponse(reponse(sqId, participant.id))).not.toBeNull();
-      expect(await repo.enregistrerReponse(reponse(sqId, participant.id))).toBeNull();
+      expect(await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null })).not.toBeNull();
+      expect(await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null })).toBeNull();
     });
 
     it('ajoute les points d une reponse acceptee au score du participant', async () => {
       const { repo, participant, sqId, score } = await avecUnParticipant();
-      await repo.enregistrerReponse(reponse(sqId, participant.id));
+      await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });
       expect(await score()).toBe(1000);
     });
 
     it('refuse un participant inconnu, comme la base, sans rien ecrire', async () => {
       const { repo, sqId } = await avecUnParticipant();
-      const echec = repo.enregistrerReponse(reponse(sqId, 'participant-fantome'));
+      const echec = repo.enregistrerReponse(reponse(sqId, 'participant-fantome'), { seatHolder: null });
       await expect(echec).rejects.toBeInstanceOf(ParticipantNotFoundError);
+      expect(await repo.answersFor(sqId)).toEqual([]);
+    });
+
+    /** Spec of step 2, E10: the database refuses the write of a device that no longer holds the name. */
+    it('refuses the answer of a device that no longer holds the name, without writing or scoring', async () => {
+      const repo = new FakeSessionRepository();
+      repo.add(sessionOf({ id: 's-1', rosterId: 'roster-1' }));
+      const lucas = await repo.seatStudent({
+        sessionId: 's-1', participantIndex: 1, studentId: 'student-lucas', guestId: 'g-1', displayName: 'Lucas',
+      });
+      await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'g-1' });
+      const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
+
+      const refused = repo.enregistrerReponse(reponse(sqId, lucas.id), { seatHolder: 'g-1' });
+
+      await expect(refused).rejects.toBeInstanceOf(SeatNotHeldError);
+      expect(await repo.answersFor(sqId)).toEqual([]);
+      expect((await repo.findById('s-1'))?.participants[0]?.score).toBe(0);
+    });
+
+    /** Spec of step 2, E7: in an evaluation the answer is rewritten, the score follows. */
+    it('rewrites the one answer of a question, and moves the score by the difference', async () => {
+      const { repo, participant, sqId, score } = await avecUnParticipant();
+      await repo.rewriteAnswer(reponse(sqId, participant.id), { seatHolder: null });
+      const rewritten = await repo.rewriteAnswer({ ...reponse(sqId, participant.id), isCorrect: false, points: 0 }, { seatHolder: null });
+      expect(await repo.answersFor(sqId)).toEqual([rewritten]);
+      expect(await score()).toBe(0);
+    });
+
+    it('refuses to rewrite the answer of a device that no longer holds the name', async () => {
+      const repo = new FakeSessionRepository();
+      repo.add(sessionOf({ id: 's-1', rosterId: 'roster-1' }));
+      const lucas = await repo.seatStudent({
+        sessionId: 's-1', participantIndex: 1, studentId: 'student-lucas', guestId: 'g-1', displayName: 'Lucas',
+      });
+      await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'g-1' });
+      const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
+
+      await expect(repo.rewriteAnswer(reponse(sqId, lucas.id), { seatHolder: 'g-1' })).rejects.toBeInstanceOf(SeatNotHeldError);
       expect(await repo.answersFor(sqId)).toEqual([]);
     });
 
     it('une reponse en double ne touche pas au score', async () => {
       const { repo, participant, sqId, score } = await avecUnParticipant();
-      await repo.enregistrerReponse(reponse(sqId, participant.id));
-      await repo.enregistrerReponse(reponse(sqId, participant.id));
+      await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });
+      await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null });
       expect(await score()).toBe(1000);
     });
   });
@@ -283,8 +324,51 @@ describe('FakeSessionRepository', () => {
       const participant = await repo.ajouterParticipant(place('s-1', 1));
       const sqId = (await repo.findById('s-1'))?.questions[0]?.id ?? '';
       repo.poserReponse(reponse(sqId, participant.id));
-      expect(await repo.enregistrerReponse(reponse(sqId, participant.id))).toBeNull();
+      expect(await repo.enregistrerReponse(reponse(sqId, participant.id), { seatHolder: null })).toBeNull();
       expect((await repo.findById('s-1'))?.participants[0]?.score).toBe(0);
     });
+  });
+});
+
+/** Spec of step 2, E9: the double keeps the seat keys as the database does. */
+describe('FakeSessionRepository, seat keys', () => {
+  async function seated() {
+    const repo = new FakeSessionRepository();
+    repo.add(sessionOf({ id: 's-1', rosterId: 'roster-1' }));
+    const lucas = await repo.seatStudent({
+      sessionId: 's-1', participantIndex: 1, studentId: 'student-lucas', guestId: 'g-1', displayName: 'Lucas',
+    });
+    return { repo, lucas };
+  }
+
+  it('keys the holder seat only, finds it by its key, and a release clears it', async () => {
+    const { repo, lucas } = await seated();
+    expect(await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'g-other', seatKeyHash: 'h-0' })).toBe(false);
+    expect(await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'g-1', seatKeyHash: 'h-1' })).toBe(true);
+    expect(await repo.findSeatByKeyHash({ sessionId: 's-1', seatKeyHash: 'h-1' }))
+      .toEqual({ participantId: lucas.id, studentId: 'student-lucas', holderGuestId: 'g-1' });
+    await repo.releaseStudentSeat({ participantId: lucas.id, holderGuestId: 'g-1' });
+    expect(await repo.findSeatByKeyHash({ sessionId: 's-1', seatKeyHash: 'h-1' })).toBeNull();
+  });
+
+  it('passes the seat to the new device, renews the key, and swaps the member', async () => {
+    const { repo, lucas } = await seated();
+    await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'g-1', seatKeyHash: 'h-1' });
+    const stale = { participantId: lucas.id, seatKeyHash: 'h-1', guestId: 'g-2', newSeatKeyHash: 'h-2', displayName: 'Lucas' };
+
+    expect(await repo.resumeSeat(stale)).toEqual({ formerHolderGuestId: 'g-1' });
+    expect(await repo.resumeSeat({ ...stale, guestId: 'g-3', newSeatKeyHash: 'h-3' })).toBeNull();
+    expect((await repo.findById('s-1'))?.seats[0]?.holderGuestId).toBe('g-2');
+    expect(await repo.findParticipantByGuest({ sessionId: 's-1', guestId: 'g-1' })).toBeNull();
+    expect((await repo.findParticipantByGuest({ sessionId: 's-1', guestId: 'g-2' }))?.id).toBe(lucas.id);
+  });
+
+  it('refuses a device that already holds another name', async () => {
+    const { repo, lucas } = await seated();
+    await repo.seatStudent({ sessionId: 's-1', participantIndex: 2, studentId: 'student-lea', guestId: 'g-lea', displayName: 'Léa' });
+    await repo.setSeatKeyHash({ participantId: lucas.id, holderGuestId: 'g-1', seatKeyHash: 'h-1' });
+    await expect(repo.resumeSeat({
+      participantId: lucas.id, seatKeyHash: 'h-1', guestId: 'g-lea', newSeatKeyHash: 'h-2', displayName: 'Lucas',
+    })).rejects.toBeInstanceOf(GuestAlreadySeatedError);
   });
 });

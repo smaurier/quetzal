@@ -1,3 +1,8 @@
+import {
+  EVALUATION_QUESTION_TIME_LIMIT_MAX,
+  EVALUATION_QUESTION_TIME_LIMIT_MIN,
+  type EvaluationTiming,
+} from './evaluation-timings.js';
 import type { SessionMode } from './session-mode.js';
 
 /** Bornes de la spec § 3.3, en secondes. */
@@ -10,6 +15,8 @@ export interface DemandeDeDelai {
   readonly questionTimeLimit: number | null;
   /** Défaut de la session, valeur de **rédaction** elle aussi (D10). */
   readonly sessionDefault: number | null;
+  /** Spec de l'étape 2, E3 : le réglage d'une évaluation, absent hors évaluation. */
+  readonly evaluationTiming?: EvaluationTiming;
 }
 
 export type DelaiResolu =
@@ -29,6 +36,13 @@ export function resoudreLeDelai(demande: DemandeDeDelai): DelaiResolu {
   // absence de limite, et c'est précisément ce qui fait que WCAG 2.2.1 ne
   // s'applique pas à ce mode (spec § 8).
   if (demande.mode === 'controle') return { kind: 'resolu', seconds: null };
+  // Spec de l'étape 2, E3 : sans limite ou sous une limite globale, une question n'a pas la sienne.
+  if (demande.mode === 'evaluation' && demande.evaluationTiming !== 'per_question') {
+    return { kind: 'resolu', seconds: null };
+  }
+  const [min, max] = demande.mode === 'evaluation'
+    ? [EVALUATION_QUESTION_TIME_LIMIT_MIN, EVALUATION_QUESTION_TIME_LIMIT_MAX]
+    : [TIME_LIMIT_MIN, TIME_LIMIT_MAX];
 
   const choisi = demande.questionTimeLimit ?? demande.sessionDefault;
   // Un refus, et non un repli sur une valeur inventée : une séance de défi dont
@@ -36,7 +50,7 @@ export function resoudreLeDelai(demande: DemandeDeDelai): DelaiResolu {
   // est le pire moment possible.
   if (choisi === null) return { kind: 'refuse', raison: 'aucun-delai' };
 
-  if (choisi < TIME_LIMIT_MIN || choisi > TIME_LIMIT_MAX) {
+  if (choisi < min || choisi > max) {
     return { kind: 'refuse', raison: 'hors-bornes' };
   }
   return { kind: 'resolu', seconds: choisi };

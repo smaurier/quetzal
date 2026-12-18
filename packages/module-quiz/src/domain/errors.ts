@@ -195,3 +195,52 @@ export class RosterInUseError extends DomainError {
     super(`Une séance non terminée se sert de ${target} : la terminer ou la supprimer d'abord`);
   }
 }
+
+/** Spec of step 2, E2, E3 and E5: the settings of an evaluation do not hold together. */
+export class InvalidEvaluationSettingsError extends DomainError {
+  constructor(reason: string) {
+    super(`Réglages d'évaluation refusés : ${reason}`);
+  }
+}
+
+/** Spec of step 2: no copy for this participant, or it vanished right after being written. */
+export class AttemptNotFoundError extends DomainError {
+  constructor(participantId: string) {
+    super(`Aucune copie pour le participant ${participantId}`);
+  }
+}
+
+/** Spec of step 2: a gesture of the copy, on a session that is not an evaluation. */
+export class NotAnEvaluationError extends DomainError {
+  constructor(sessionId: string) {
+    super(`La séance ${sessionId} n'est pas une évaluation`);
+  }
+}
+
+/** Spec of step 2, E4: « Commencer » waits for the teacher to launch, and nothing starts once it ended. */
+export class EvaluationNotRunningError extends DomainError {
+  constructor(status: string) {
+    super(`L'évaluation n'est pas en cours (${status})`);
+  }
+}
+
+/** Spec of step 2, E6: the copy was handed in, ran out, or the teacher ended the evaluation. */
+export class AttemptClosedError extends DomainError {
+  constructor(reason: string) {
+    super(`La copie est close (${reason})`);
+  }
+}
+
+/** Spec of step 2, E5: a gesture the settings of this evaluation do not offer. */
+export class GestureNotAllowedError extends DomainError {
+  constructor(gesture: string) {
+    super(`Geste refusé par les réglages de l'évaluation : ${gesture}`);
+  }
+}
+
+/** Spec of step 2, E9: the key is unknown, was served already, or its name was released. */
+export class SeatKeyRejectedError extends DomainError {
+  constructor(sessionId: string) {
+    super(`Clé de place refusée dans la séance ${sessionId}`);
+  }
+}

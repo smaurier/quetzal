@@ -9,9 +9,10 @@ const ROUTES_DE_SEANCE = Object.entries(manifest.permissions).filter(([cle]) =>
   cle.startsWith('http:') && cle.includes('/api/modules/quiz/sessions'));
 
 describe('manifeste du quiz, la seance', () => {
-  it('declare les douze routes de seance, liberation d un nom comprise', () => {
-    expect(ROUTES_DE_SEANCE).toHaveLength(12);
+  it('declare les treize routes de seance, liberation d un nom et compte des copies compris', () => {
+    expect(ROUTES_DE_SEANCE).toHaveLength(13);
     expect(manifest.permissions['http:POST /api/modules/quiz/sessions/:id/students/:studentId/release']).toBeDefined();
+    expect(manifest.permissions['http:GET /api/modules/quiz/sessions/:id/composing']).toBeDefined();
   });
 
   /** Piloter la séance est un geste d'animatrice : l'écran est projeté devant la classe. */
@@ -19,9 +20,11 @@ describe('manifeste du quiz, la seance', () => {
     expect([...roles].sort()).toEqual(['creator', 'owner']);
   });
 
-  it('fait de ws:answer et ws:claim les seuls messages entrants', () => {
+  it('declare les messages entrants : la reponse, le nom, et les gestes de la copie', () => {
     const messages = Object.keys(manifest.permissions).filter((cle) => cle.startsWith('ws:'));
-    expect(messages.sort()).toEqual(['ws:answer', 'ws:claim']);
+    expect(messages.sort()).toEqual([
+      'ws:answer', 'ws:claim', 'ws:flag', 'ws:next', 'ws:resume', 'ws:show-question', 'ws:start-attempt', 'ws:submit',
+    ]);
     expect([...(manifest.permissions['ws:answer'] ?? [])].sort()).toEqual(['guest', 'learner']);
   });
 
@@ -29,6 +32,12 @@ describe('manifeste du quiz, la seance', () => {
   it('reserve ws:claim aux invites', () => {
     expect(manifest.permissions['ws:claim']).toEqual(['guest']);
   });
+
+  /** Spec of step 2, § 6: a copy belongs to a student entered by name, so to a guest. */
+  it.each(['ws:start-attempt', 'ws:show-question', 'ws:next', 'ws:flag', 'ws:submit', 'ws:resume'])(
+    'reserve %s aux invites', (message) => {
+      expect(manifest.permissions[message]).toEqual(['guest']);
+    });
 
   it('accepte les invites, jusqu a 60 par seance', () => {
     expect(manifest.guestAccess?.enabled).toBe(true);

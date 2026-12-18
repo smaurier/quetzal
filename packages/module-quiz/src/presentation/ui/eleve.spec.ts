@@ -62,6 +62,12 @@ function etat(partiel: Partial<EtatQuiz> = {}): EtatQuiz {
     released: false,
     finished: null,
     error: null,
+    copy: null,
+    copyRefusal: null,
+    copyPending: false,
+    saved: null,
+    moved: false,
+    resuming: false,
     ...partiel,
   };
 }

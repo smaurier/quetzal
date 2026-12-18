@@ -94,3 +94,43 @@ describe('resoudreLeDelai, mode controle', () => {
       resoudreLeDelai({ mode: 'controle', questionTimeLimit: 9999, sessionDefault: null })).toEqual({ kind: 'resolu', seconds: null });
   });
 });
+
+/**
+ * Spec of step 2, E3: only an evaluation timed per question freezes a time limit on each question,
+ * within its own bounds, longer than the challenge's. Without a limit or under a global one, a
+ * question has none of its own.
+ */
+describe('resoudreLeDelai, evaluation mode', () => {
+  const perQuestion = { mode: 'evaluation' as const, evaluationTiming: 'per_question' as const };
+
+  it('freezes no limit on a question when the evaluation has none or a global one', () => {
+    for (const evaluationTiming of ['none', 'global'] as const) {
+      expect(resoudreLeDelai({ mode: 'evaluation', evaluationTiming, questionTimeLimit: 30, sessionDefault: 20 }))
+        .toEqual({ kind: 'resolu', seconds: null });
+    }
+  });
+
+  it('takes the question limit, then the session default, when timed per question', () => {
+    expect(resoudreLeDelai({ ...perQuestion, questionTimeLimit: 300, sessionDefault: 20 }))
+      .toEqual({ kind: 'resolu', seconds: 300 });
+    expect(resoudreLeDelai({ ...perQuestion, questionTimeLimit: null, sessionDefault: 20 }))
+      .toEqual({ kind: 'resolu', seconds: 20 });
+    expect(resoudreLeDelai({ ...perQuestion, questionTimeLimit: null, sessionDefault: null }))
+      .toEqual({ kind: 'refuse', raison: 'aucun-delai' });
+  });
+
+  it('holds the evaluation bounds, five seconds to thirty minutes', () => {
+    const at = (seconds: number) => resoudreLeDelai({ ...perQuestion, questionTimeLimit: seconds, sessionDefault: null });
+    expect([at(4), at(5), at(1_800), at(1_801)]).toEqual([
+      { kind: 'refuse', raison: 'hors-bornes' },
+      { kind: 'resolu', seconds: 5 },
+      { kind: 'resolu', seconds: 1_800 },
+      { kind: 'refuse', raison: 'hors-bornes' },
+    ]);
+  });
+
+  it('keeps the challenge bounds for a challenge', () => {
+    expect(resoudreLeDelai({ mode: 'defi', questionTimeLimit: 300, sessionDefault: null }))
+      .toEqual({ kind: 'refuse', raison: 'hors-bornes' });
+  });
+});

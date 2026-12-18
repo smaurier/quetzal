@@ -16,7 +16,7 @@ import {
 import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { QuizBroadcaster, etatPourLaSalle } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
-import { clesProfondes, fakeServer, fauxSocket, remoteSocket } from './testing/doublures-ws.js';
+import { clesProfondes, copiesOver, fakeServer, fauxSocket, remoteSocket } from './testing/doublures-ws.js';
 
 const T0 = 1_700_000_000_000;
 const room = rooms.session('quiz', 'session-1');
@@ -51,7 +51,8 @@ describe('QuizGateway, séance liée à une classe', () => {
       new RunQuestionUseCase(sessions, () => T0),
       manage,
       broadcaster,
-      new ClaimStudentUseCase(sessions, rosters));
+      new ClaimStudentUseCase(sessions, rosters),
+      copiesOver(sessions, rosters));
     gateway.afterInit(server);
   });
 

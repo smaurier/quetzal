@@ -3,6 +3,7 @@ import type { EventBus } from '@quetzal/core';
 import { emitQuiz } from '@quetzal/core/events/quiz';
 import { instantDeFermeture } from '../domain/deadline.js';
 import {
+  GestureNotAllowedError,
   InvalidSessionTransitionError,
   NoQuestionLeftError,
   NoQuestionOpenError,
@@ -62,6 +63,8 @@ export class RunQuestionUseCase {
 
   async openNext(input: { sessionId: string }): Promise<OuvertureResultat> {
     const session = await this.require(input.sessionId);
+    // Spec de l'étape 2, E13 : en évaluation, chaque élève avance seul.
+    if (session.mode === 'evaluation') throw new GestureNotAllowedError('open-next');
     if (session.status !== 'en-cours') {
       throw new InvalidSessionTransitionError(session.status, 'en-cours');
     }

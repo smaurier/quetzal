@@ -93,3 +93,51 @@ describe('lireNouvelleSeance, séance liée à une classe', () => {
     expect(lecture.ok && 'rosterId' in lecture.corps).toBe(false);
   });
 });
+
+/** Spec of step 2, E2, E3 and E5: the form of an evaluation, read before anything leaves. */
+describe('lireNouvelleSeance, evaluation', () => {
+  const evaluation = { mode: 'evaluation' as const, maxParticipants: '', defaultTimeLimit: '', rosterId: 'roster-1' };
+
+  it('reads a global limit in minutes, with going back, under the cap of a class', () => {
+    expect(lireNouvelleSeance('b1', { ...evaluation, evaluationTiming: 'global', globalMinutes: '45', allowGoBack: true })).toEqual({
+      ok: true,
+      corps: {
+        deckId: 'b1', mode: 'evaluation', maxParticipants: 60, defaultTimeLimit: null, rosterId: 'roster-1',
+        evaluationTiming: 'global', globalTimeLimit: 2_700, allowGoBack: true,
+      },
+    });
+  });
+
+  it('reads a per-question default in seconds, and never sends going back with it', () => {
+    expect(lireNouvelleSeance('b1', { ...evaluation, evaluationTiming: 'per_question', defaultTimeLimit: '20', allowGoBack: true }))
+      .toEqual({
+        ok: true,
+        corps: {
+          deckId: 'b1', mode: 'evaluation', maxParticipants: 60, defaultTimeLimit: 20, rosterId: 'roster-1',
+          evaluationTiming: 'per_question', globalTimeLimit: null, allowGoBack: false,
+        },
+      });
+  });
+
+  it('reads an evaluation without a time limit', () => {
+    expect(lireNouvelleSeance('b1', { ...evaluation, evaluationTiming: 'none', allowGoBack: false })).toMatchObject({
+      ok: true,
+      corps: { evaluationTiming: 'none', globalTimeLimit: null, defaultTimeLimit: null, allowGoBack: false },
+    });
+  });
+
+  it('refuses an evaluation without a class, and limits out of their bounds', () => {
+    expect(lireNouvelleSeance('b1', { ...evaluation, rosterId: '', evaluationTiming: 'none' }))
+      .toEqual({ ok: false, cle: 'errorEvaluationNeedsRoster' });
+    for (const minutes of ['0', '241', '', '1.5']) {
+      expect(lireNouvelleSeance('b1', { ...evaluation, evaluationTiming: 'global', globalMinutes: minutes }))
+        .toEqual({ ok: false, cle: 'errorGlobalTimeLimitRange' });
+    }
+    for (const seconds of ['4', '1801']) {
+      expect(lireNouvelleSeance('b1', { ...evaluation, evaluationTiming: 'per_question', defaultTimeLimit: seconds }))
+        .toEqual({ ok: false, cle: 'errorEvaluationTimeLimitRange' });
+    }
+    expect(lireNouvelleSeance('b1', { ...evaluation, evaluationTiming: 'per_question', defaultTimeLimit: '' }))
+      .toEqual({ ok: false, cle: 'errorTimeLimitRequired' });
+  });
+});

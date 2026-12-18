@@ -9,14 +9,24 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { DomainError, logger, rooms } from '@quetzal/core';
-import { SeatNotHeldError } from '../domain/errors.js';
+import { AttemptClosedError, AttemptNotFoundError, SeatNotHeldError } from '../domain/errors.js';
 import type { Server, Socket } from 'socket.io';
 import { AnswerQuestionUseCase } from '../application/answer-question.use-case.js';
 import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
 import { JoinSessionUseCase } from '../application/join-session.use-case.js';
 import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
+import type { AttemptView } from '../application/attempt-navigation.use-case.js';
 import { RunQuestionUseCase } from '../application/run-question.use-case.js';
-import { answerMessageSchema, claimMessageSchema, guestDisplayNameSchema } from './dto/quiz.dto.js';
+import {
+  answerMessageSchema,
+  claimMessageSchema,
+  flagMessageSchema,
+  guestDisplayNameSchema,
+  nextMessageSchema,
+  resumeMessageSchema,
+  showQuestionMessageSchema,
+} from './dto/quiz.dto.js';
+import { copiePourEleve, EvaluationMessages, type CopyHolder } from './evaluation-messages.js';
 import { etatPourLaSalle, QuizBroadcaster, questionPourLaSalle } from './quiz.broadcaster.js';
 
 interface SocketData {
@@ -25,11 +35,35 @@ interface SocketData {
   displayName?: string;
   sessionId?: string;
   participantId?: string;
+  /** Read at the connection: an evaluation answer goes to the copy, not to the room's question. */
+  mode?: string;
+  /** The copy messages of this socket, chained in the order they arrived. */
+  copyChain?: Promise<void>;
+}
+
+/**
+ * Second independent review of 18/12: socket.io delivers one device's messages in order, but the
+ * handlers ran concurrently, and a slow save could land after the next one. Chained per socket, a
+ * device's saves and gestures apply in the order it sent them. One API instance: enough here.
+ */
+function inOrder(data: SocketData, work: () => Promise<void>): Promise<void> {
+  const done = (data.copyChain ?? Promise.resolve()).then(work, work);
+  data.copyChain = done.catch(() => undefined);
+  return done;
+}
+
+/** Spec of step 2: the gestures of a copy take the socket's whole identity, never the message's. */
+function holderOf(data: SocketData): CopyHolder | null {
+  const { sessionId, participantId, guestId } = data;
+  if (sessionId === undefined || participantId === undefined || guestId === undefined) return null;
+  return { sessionId, participantId, guestId };
 }
 
 const NOM_INVALIDE = 'InvalidDisplayName';
 const REPONSE_INVALIDE = 'InvalidAnswerError';
 const INVALID_CLAIM = 'InvalidClaim';
+const INVALID_GESTURE = 'InvalidGesture';
+const INVALID_RESUME = 'InvalidResume';
 
 /**
  * Le NOM de la classe d'erreur, que l'écran traduit. Jamais le message, et
@@ -54,7 +88,8 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
     @Inject(RunQuestionUseCase) private readonly questions: RunQuestionUseCase,
     @Inject(ManageSessionUseCase) private readonly sessions: ManageSessionUseCase,
     @Inject(QuizBroadcaster) private readonly broadcaster: QuizBroadcaster,
-    @Inject(ClaimStudentUseCase) private readonly claim: ClaimStudentUseCase) {}
+    @Inject(ClaimStudentUseCase) private readonly claim: ClaimStudentUseCase,
+    @Inject(EvaluationMessages) private readonly copies: EvaluationMessages) {}
 
   // `afterInit` et non `handleConnection` : issue #34 du loto, toute diffusion
   // antérieure à la première connexion partait sinon dans le vide, sans erreur.
@@ -94,6 +129,7 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
       // ⛔ La lecture cloisonnée AVANT toute salle : les salles ne portent pas
       // le locataire, un `sessionId` d'ailleurs écouterait jusqu'à l'échec.
       const state = await this.stateFor(sessionId, data.participantId);
+      data.mode = state.session.mode;
 
       if (data.participantId !== undefined) {
         await client.join(rooms.subgroup('quiz', sessionId, data.participantId));
@@ -105,6 +141,8 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
       await client.join(rooms.session('quiz', sessionId));
 
       client.emit('state', state);
+      // Spec de l'étape 2, E9 : une reconnexion retrouve sa copie là où elle était.
+      if (data.participantId !== undefined && data.mode === 'evaluation') await this.sendCopy(client, data);
 
       if (data.participantId !== undefined) await this.broadcaster.sessionChanged(sessionId);
     } catch (err) {
@@ -139,12 +177,169 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
         return;
       }
       client.emit('state', await this.stateFor(sessionId, place.participantId));
+      // Spec de l'étape 2, E9 : la clé de place, pour reprendre ce nom après un rechargement.
+      const seatKey = await this.copies.issueSeatKey({ participantId: place.participantId, guestId });
+      if (seatKey !== null) client.emit('seat-key', { seatKey });
+      if (data.mode === 'evaluation') await this.sendCopy(client, data);
     } catch (err) {
       if (!(err instanceof DomainError)) logger.error({ err, sessionId }, 'quiz: choix du nom en échec');
       client.emit('claim-refused', { reason: raisonDe(err) });
       return;
     }
     await this.broadcaster.sessionChanged(sessionId);
+  }
+
+  /**
+   * Spec of step 2, E9: a reloaded device takes its name back with the key it kept. The device it
+   * leaves is told why, then cut, before this one joins the subgroup.
+   */
+  @SubscribeMessage('resume')
+  async handleResume(@MessageBody() body: unknown, @ConnectedSocket() client: Socket): Promise<void> {
+    const data = client.data as SocketData;
+    const { sessionId, guestId } = data;
+    if (sessionId === undefined || guestId === undefined) return;
+
+    const message = resumeMessageSchema.safeParse(body);
+    if (!message.success) {
+      client.emit('resume-refused', { reason: INVALID_RESUME });
+      return;
+    }
+
+    try {
+      const resumed = await this.copies.resume({ sessionId, guestId, seatKey: message.data.seatKey });
+      if (resumed.formerHolderGuestId !== null && resumed.formerHolderGuestId !== guestId) {
+        await this.broadcaster.seatMoved(sessionId, resumed.participantId, resumed.formerHolderGuestId);
+      }
+      data.participantId = resumed.participantId;
+      await client.join(rooms.subgroup('quiz', sessionId, resumed.participantId));
+      if (!(await this.stillHolds(sessionId, data))) {
+        this.cutReleasedDevice(client, data);
+        return;
+      }
+      client.emit('seat-key', { seatKey: resumed.seatKey });
+      client.emit('state', await this.stateFor(sessionId, resumed.participantId));
+      if (data.mode === 'evaluation') await this.sendCopy(client, data);
+    } catch (err) {
+      if (!(err instanceof DomainError)) logger.error({ err, sessionId }, 'quiz: reprise du nom en échec');
+      client.emit('resume-refused', { reason: raisonDe(err) });
+      return;
+    }
+    await this.broadcaster.sessionChanged(sessionId);
+  }
+
+  @SubscribeMessage('start-attempt')
+  async handleStartAttempt(@MessageBody() _body: unknown, @ConnectedSocket() client: Socket): Promise<void> {
+    await this.copyGesture(client, (holder) => this.copies.begin(holder));
+  }
+
+  @SubscribeMessage('next')
+  async handleNext(@MessageBody() body: unknown, @ConnectedSocket() client: Socket): Promise<void> {
+    const message = nextMessageSchema.safeParse(body);
+    if (!message.success) {
+      client.emit('attempt-refused', { reason: INVALID_GESTURE });
+      return;
+    }
+    await this.copyGesture(client, (holder) => this.copies.next(holder, message.data.fromQuestionId));
+  }
+
+  @SubscribeMessage('show-question')
+  async handleShowQuestion(@MessageBody() body: unknown, @ConnectedSocket() client: Socket): Promise<void> {
+    const message = showQuestionMessageSchema.safeParse(body);
+    if (!message.success) {
+      client.emit('attempt-refused', { reason: INVALID_GESTURE });
+      return;
+    }
+    await this.copyGesture(client, (holder) => this.copies.show(holder, message.data.sessionQuestionId));
+  }
+
+  @SubscribeMessage('flag')
+  async handleFlag(@MessageBody() body: unknown, @ConnectedSocket() client: Socket): Promise<void> {
+    const message = flagMessageSchema.safeParse(body);
+    if (!message.success) {
+      client.emit('attempt-refused', { reason: INVALID_GESTURE });
+      return;
+    }
+    await this.copyGesture(client, (holder) => this.copies.flag(holder, message.data.sessionQuestionId, message.data.flagged));
+  }
+
+  @SubscribeMessage('submit')
+  async handleSubmit(@MessageBody() _body: unknown, @ConnectedSocket() client: Socket): Promise<void> {
+    await this.copyGesture(client, (holder) => this.copies.submit(holder));
+  }
+
+  /** A refusal goes to this socket only; the copy, to the student's subgroup (spec of step 2, E12). */
+  private copyGesture(client: Socket, run: (holder: CopyHolder) => Promise<AttemptView>): Promise<void> {
+    const data = client.data as SocketData;
+    return inOrder(data, () => this.runGesture(client, data, run));
+  }
+
+  private async runGesture(client: Socket, data: SocketData, run: (holder: CopyHolder) => Promise<AttemptView>): Promise<void> {
+    const holder = holderOf(data);
+    if (holder === null) return;
+    let view: AttemptView;
+    try {
+      view = await run(holder);
+    } catch (err) {
+      if (err instanceof SeatNotHeldError) {
+        this.cutReleasedDevice(client, data);
+        return;
+      }
+      // Relecture du 18/12 : un refus nu laissait l'écran sur la question ; la copie close, elle, se lit.
+      if (err instanceof AttemptClosedError) {
+        await this.pushCopy(client, data, holder);
+        return;
+      }
+      if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: geste de copie en échec');
+      client.emit('attempt-refused', { reason: raisonDe(err) });
+      return;
+    }
+    this.broadcaster.attemptChanged(holder.sessionId, holder.participantId, copiePourEleve(view));
+  }
+
+  /** Every gesture gets an answer: a screen left without one keeps its buttons waiting forever. */
+  private async pushCopy(client: Socket, data: SocketData, holder: CopyHolder): Promise<void> {
+    try {
+      this.broadcaster.attemptChanged(holder.sessionId, holder.participantId, copiePourEleve(await this.copies.view(holder)));
+    } catch (err) {
+      if (err instanceof SeatNotHeldError) {
+        this.cutReleasedDevice(client, data);
+        return;
+      }
+      if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: copie illisible');
+      client.emit('attempt-refused', { reason: raisonDe(err) });
+    }
+  }
+
+  /** The copy, to this socket: a reconnection, a name taken back. A student who never started has none. */
+  private async sendCopy(client: Socket, data: SocketData): Promise<void> {
+    const holder = holderOf(data);
+    if (holder === null) return;
+    try {
+      // Relecture du 18/12 : une question expirée pendant l'absence laissait l'écran sans issue.
+      client.emit('attempt', copiePourEleve(await this.copies.catchUp(holder)));
+    } catch (err) {
+      if (err instanceof AttemptNotFoundError) return;
+      if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: copie illisible');
+    }
+  }
+
+  /** Spec of step 2, E7 and E8: an evaluation answer is saved, and the student hears only that. */
+  private async answerInCopy(
+    client: Socket,
+    data: SocketData,
+    answer: { sessionQuestionId: string; optionId?: string; value?: string }): Promise<void> {
+    const holder = holderOf(data);
+    if (holder === null) return;
+    try {
+      client.emit('answer-saved', await this.copies.answer(holder, answer));
+    } catch (err) {
+      if (err instanceof SeatNotHeldError) {
+        this.cutReleasedDevice(client, data);
+        return;
+      }
+      if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: réponse de copie en échec');
+      client.emit('answer-refused', { reason: raisonDe(err) });
+    }
   }
 
   /**
@@ -185,6 +380,15 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
     const message = answerMessageSchema.safeParse(body);
     if (!message.success) {
       this.broadcaster.answerRefused(sessionId, participantId, REPONSE_INVALIDE);
+      return;
+    }
+    if (data.mode === 'evaluation') {
+      const answer = {
+        sessionQuestionId: message.data.sessionQuestionId,
+        ...(message.data.optionId === undefined ? {} : { optionId: message.data.optionId }),
+        ...(message.data.value === undefined ? {} : { value: message.data.value }),
+      };
+      await inOrder(data, () => this.answerInCopy(client, data, answer));
       return;
     }
 

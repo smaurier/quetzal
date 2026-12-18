@@ -1,4 +1,5 @@
 import type { AnswerMode } from '../answer-mode.js';
+import type { EvaluationSettings } from '../evaluation-timings.js';
 import type { SessionMode } from '../session-mode.js';
 import type { SessionStatus } from '../session-status.js';
 import type { ReglesDeSaisie } from '../normalisation.js';
@@ -55,7 +56,11 @@ export interface Session {
   maxParticipants: number;
   joinCode: string;
   defaultTimeLimit: number | null;
+  /** Spec of step 2, § 5: set exactly when the mode is `evaluation`. */
+  evaluation: EvaluationSettings | null;
   guestLocale: string | null;
+  /** E6: a copy closes when its session ends. */
+  finishedAt: Date | null;
   questions: readonly FrozenQuestion[];
   participants: readonly Participant[];
 }
@@ -85,6 +90,7 @@ export interface SessionRepository {
     joinCode: string;
     createdBy: string;
     rosterId?: string;
+    evaluation?: EvaluationSettings;
   }): Promise<Session>;
 
   findById(sessionId: string): Promise<Session | null>;
@@ -153,13 +159,39 @@ export interface SessionRepository {
    */
   releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean>;
 
+  /** Spec of step 2, E9: the key's hash, on the seat of that holder only. A release clears it. */
+  setSeatKeyHash(input: { participantId: string; holderGuestId: string; seatKeyHash: string }): Promise<boolean>;
+  findSeatByKeyHash(input: { sessionId: string; seatKeyHash: string }): Promise<StudentSeat | null>;
+  /**
+   * E9: passes the seat to a new device on the condition that its key is still that one (one winner),
+   * renews the key and swaps the former holder's member for the new device's. `null` when the key
+   * changed first. Throws `GuestAlreadySeatedError` when the new device already holds another name.
+   */
+  resumeSeat(input: {
+    participantId: string;
+    seatKeyHash: string;
+    guestId: string;
+    newSeatKeyHash: string;
+    displayName: string;
+  }): Promise<{ formerHolderGuestId: string | null } | null>;
+
   /**
    * Écrit la réponse ET ajoute `answer.points` au score, en une seule écriture.
    * Rend `null` quand le participant a déjà répondu (l'unicité vit en base),
    * score inchangé : un rejeu ne doit jamais compter deux fois, ni une
    * réponse écrite rester sans ses points.
+   *
+   * `seatHolder` : dans une séance liée, l'invité qui doit tenir le nom au moment même de
+   * l'écriture, sinon `SeatNotHeldError` sans rien écrire (spec de l'étape 2, E10). `null` hors
+   * séance liée.
    */
-  enregistrerReponse(answer: NewAnswer): Promise<AnswerRow | null>;
+  enregistrerReponse(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow | null>;
+  /**
+   * Spec of step 2, E7: in an evaluation, the answer is rewritten while its question is open for the
+   * student. One row per question and participant still; the score moves by the difference of
+   * points. Same holder condition as `enregistrerReponse`, in the same write.
+   */
+  rewriteAnswer(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow>;
   answersFor(sessionQuestionId: string): Promise<readonly AnswerRow[]>;
   allAnswers(sessionId: string): Promise<readonly AnswerRow[]>;
 }

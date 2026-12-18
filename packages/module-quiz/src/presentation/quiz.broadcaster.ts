@@ -49,7 +49,8 @@ export function etatPourLaSalle({ session, scoresVisibles, roster }: VueDeSalle)
       id: p.id,
       participantIndex: p.participantIndex,
       name: p.name,
-      score: scoresVisibles.get(p.id) ?? 0,
+      // Spec de l'étape 2, E8 : la salle n'apprend aucun résultat d'une évaluation.
+      score: session.mode === 'evaluation' ? 0 : scoresVisibles.get(p.id) ?? 0,
       memberNames: p.memberNames,
     })),
     // ⛔ Liste blanche : la vue ne doit jamais faire passer l'aménagement d'un élève à la salle.
@@ -130,9 +131,11 @@ export class QuizBroadcaster {
   async sessionFinished(sessionId: string): Promise<void> {
     try {
       const rapport = await this.report.execute({ sessionId });
+      // Spec de l'étape 2, E8 : publier le classement d'une évaluation, ce serait publier ses notes.
+      const classement = rapport.mode === 'evaluation' ? [] : rapport.classement;
       this.emit(this.room(sessionId), 'session-finished', {
         questionCount: rapport.questionCount,
-        classement: rapport.classement.map((ligne) => ({
+        classement: classement.map((ligne) => ({
           participantId: ligne.participantId,
           label: ligne.label,
           score: ligne.score,
@@ -161,20 +164,34 @@ export class QuizBroadcaster {
    * the release is already written when this runs.
    */
   async studentReleased(sessionId: string, participantId: string, holderGuestId: string): Promise<void> {
+    await this.cutHolder(sessionId, participantId, holderGuestId, 'seat-released');
+  }
+
+  /** Spec of step 2, E9: the name moved to the reloaded device; the one it left is told why, then cut. */
+  async seatMoved(sessionId: string, participantId: string, formerHolderGuestId: string): Promise<void> {
+    await this.cutHolder(sessionId, participantId, formerHolderGuestId, 'seat-moved');
+  }
+
+  /** Spec of step 2, E12: a copy is the student's alone, it goes to its subgroup. */
+  attemptChanged(sessionId: string, participantId: string, copy: unknown): void {
+    this.emit(this.participantRoom(sessionId, participantId), 'attempt', copy);
+  }
+
+  private async cutHolder(sessionId: string, participantId: string, holderGuestId: string, event: string): Promise<void> {
     const room = this.participantRoom(sessionId, participantId);
     if (this.server === null) {
-      logger.error({ module: 'quiz', action: 'broadcast.detached', event: 'seat-released', room }, 'quiz: diffusion demandée avant attachement du serveur');
+      logger.error({ module: 'quiz', action: 'broadcast.detached', event, room }, 'quiz: diffusion demandée avant attachement du serveur');
       return;
     }
     try {
       for (const socket of await this.server.in(room).fetchSockets()) {
         const data: unknown = socket.data;
         if (typeof data !== 'object' || data === null || !('guestId' in data) || data.guestId !== holderGuestId) continue;
-        socket.emit('seat-released', {});
+        socket.emit(event, {});
         socket.disconnect(true);
       }
     } catch (err) {
-      this.journaliser(err, 'seat-released', room);
+      this.journaliser(err, event, room);
     }
   }
 }

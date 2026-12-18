@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { newId, Prisma } from '@quetzal/db';
 import { getCurrentTenant, getTenantScopedPrisma } from '@quetzal/core';
 import { isAnswerMode } from '../domain/answer-mode.js';
+import { isEvaluationTiming, type EvaluationSettings } from '../domain/evaluation-timings.js';
 import { isSessionMode } from '../domain/session-mode.js';
 import { isSessionStatus } from '../domain/session-status.js';
 import {
@@ -10,6 +11,7 @@ import {
   ParticipantIndexTakenError,
   GuestAlreadySeatedError,
   ParticipantNotFoundError,
+  SeatNotHeldError,
   SessionNotFoundError,
   StudentAlreadyHeldError,
 } from '../domain/errors.js';
@@ -46,14 +48,10 @@ export function violeLUnicite(err: unknown, ...champs: readonly string[]): boole
 const PAR_ARRIVEE = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
 
 /**
- * Un participant absent (ou d'un autre locataire) fait échouer l'écriture
- * imbriquée de `enregistrerReponse` en P2025, modèle nommé dans
- * `meta.modelName` (mesuré contre Postgres). Toute autre P2025 est une panne.
+ * Une ligne absente (ou d'un autre locataire) fait échouer une écriture imbriquée
+ * en P2025, modèle nommé dans `meta.modelName` (mesuré contre Postgres). Toute
+ * autre P2025 est une panne.
  */
-export function manqueLeParticipant(err: unknown): boolean {
-  return manque(err, 'Quiz_Participant');
-}
-
 export function manqueLaSession(err: unknown): boolean {
   return manque(err, 'Quiz_Session');
 }
@@ -94,8 +92,18 @@ interface LigneQuestion {
 export interface LigneSession {
   id: string; deckId: string | null; rosterId: string | null; mode: string; status: string;
   maxParticipants: number; joinCode: string;
-  defaultTimeLimit: number | null; guestLocale: string | null;
+  defaultTimeLimit: number | null;
+  evaluationTiming: string | null; globalTimeLimit: number | null; allowGoBack: boolean;
+  guestLocale: string | null; finishedAt: Date | null;
   questions: LigneQuestion[]; participants: LigneParticipant[];
+}
+
+function lireEvaluation(ligne: LigneSession): EvaluationSettings | null {
+  if (ligne.mode !== 'evaluation') return null;
+  if (ligne.evaluationTiming === null || !isEvaluationTiming(ligne.evaluationTiming)) {
+    throw new SessionNotFoundError(`${ligne.id} (réglage inconnu : ${String(ligne.evaluationTiming)})`);
+  }
+  return { timing: ligne.evaluationTiming, globalTimeLimit: ligne.globalTimeLimit, allowGoBack: ligne.allowGoBack };
 }
 
 /**
@@ -203,7 +211,9 @@ export function lireSession(ligne: LigneSession): Session {
     maxParticipants: ligne.maxParticipants,
     joinCode: ligne.joinCode,
     defaultTimeLimit: ligne.defaultTimeLimit,
+    evaluation: lireEvaluation(ligne),
     guestLocale: ligne.guestLocale,
+    finishedAt: ligne.finishedAt,
     // Trié ici en plus de l'`orderBy` : sans ORDER BY, Postgres ne garantit
     // aucun ordre. Mesuré le 13/11, retirer les deux gardes des questions ne
     // fait rougir aucun test : l'index unique (sessionId, rank) rend l'ordre
@@ -216,6 +226,40 @@ export function lireSession(ligne: LigneSession): Session {
       .sort((a, b) => a.participantIndex - b.participantIndex)
       .map(lireParticipant),
   };
+}
+
+/** What a transaction of this repository writes: an answer (E10), or a resumed seat (E9). */
+interface AnswerWrites {
+  quiz_Participant: {
+    findFirst(args: unknown): Promise<{ holderGuestId: string | null } | null>;
+    updateMany(args: unknown): Promise<{ count: number }>;
+  };
+  quiz_Member: { create(args: unknown): Promise<unknown>; deleteMany(args: unknown): Promise<unknown> };
+  quiz_Answer: {
+    create(args: unknown): Promise<AnswerRow>;
+    findFirst(args: unknown): Promise<AnswerRow | null>;
+    updateMany(args: unknown): Promise<{ count: number }>;
+  };
+}
+
+/**
+ * ⛔ Spec of step 2, E10: the first write of an answer is conditional on the holder, and it takes the
+ * participant's row lock. A release writes the same row, so it either waits for this answer, or this
+ * answer finds the holder changed. A read followed by a write would let the answer of a released
+ * device in. Two writes of one participant wait for each other the same way.
+ */
+async function lockHeldSeat(
+  tx: AnswerWrites,
+  participantId: string,
+  condition: { seatHolder: string | null },
+  data: Record<string, unknown>): Promise<void> {
+  const held = await tx.quiz_Participant.updateMany({
+    where: { id: participantId, ...(condition.seatHolder === null ? {} : { holderGuestId: condition.seatHolder }) },
+    data,
+  });
+  if (held.count === 0) {
+    throw condition.seatHolder === null ? new ParticipantNotFoundError(participantId) : new SeatNotHeldError(participantId);
+  }
 }
 
 /**
@@ -241,11 +285,11 @@ export class PrismaSessionRepository implements SessionRepository {
       quiz_Participant: {
         findFirst(args: unknown): Promise<LigneParticipant | null>;
         create(args: unknown): Promise<LigneParticipant>;
-        update(args: unknown): Promise<{ answers: AnswerRow[] }>;
         updateMany(args: unknown): Promise<{ count: number }>;
       };
       quiz_Answer: { findMany(args: unknown): Promise<AnswerRow[]> };
       quiz_Member: { create(args: unknown): Promise<unknown>; deleteMany(args: unknown): Promise<unknown> };
+      $transaction<T>(write: (tx: AnswerWrites) => Promise<T>): Promise<T>;
     };
   }
 
@@ -268,6 +312,7 @@ export class PrismaSessionRepository implements SessionRepository {
     joinCode: string;
     createdBy: string;
     rosterId?: string;
+    evaluation?: EvaluationSettings;
   }): Promise<Session> {
     const id = newId();
     try {
@@ -296,6 +341,9 @@ export class PrismaSessionRepository implements SessionRepository {
         joinCode: input.joinCode,
         createdBy: input.createdBy,
         rosterId: input.rosterId ?? null,
+        evaluationTiming: input.evaluation?.timing ?? null,
+        globalTimeLimit: input.evaluation?.globalTimeLimit ?? null,
+        allowGoBack: input.evaluation?.allowGoBack ?? false,
       },
     });
   }
@@ -472,13 +520,67 @@ export class PrismaSessionRepository implements SessionRepository {
   async releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean> {
     const { count } = await this.prisma.quiz_Participant.updateMany({
       where: { id: input.participantId, holderGuestId: input.holderGuestId, studentId: { not: null } },
-      data: { holderGuestId: null },
+      data: { holderGuestId: null, seatKeyHash: null },
     });
     if (count === 0) return false;
     await this.prisma.quiz_Member.deleteMany({
       where: { participantId: input.participantId, guestId: input.holderGuestId },
     });
     return true;
+  }
+
+  async setSeatKeyHash(input: { participantId: string; holderGuestId: string; seatKeyHash: string }): Promise<boolean> {
+    const { count } = await this.prisma.quiz_Participant.updateMany({
+      where: { id: input.participantId, holderGuestId: input.holderGuestId, studentId: { not: null } },
+      data: { seatKeyHash: input.seatKeyHash },
+    });
+    return count > 0;
+  }
+
+  async findSeatByKeyHash(input: { sessionId: string; seatKeyHash: string }): Promise<StudentSeat | null> {
+    const ligne = await this.prisma.quiz_Participant.findFirst({
+      where: { sessionId: input.sessionId, seatKeyHash: input.seatKeyHash, studentId: { not: null } },
+      include: { members: { orderBy: PAR_ARRIVEE } },
+    });
+    if (ligne === null || ligne.studentId === null) return null;
+    return { participantId: ligne.id, studentId: ligne.studentId, holderGuestId: ligne.holderGuestId };
+  }
+
+  /**
+   * ⛔ The conditional write on the key IS the lock: of two devices resuming with one key, the second
+   * finds it renewed and gets `null`. A release empties the key with the holder, so a released
+   * device never resumes.
+   */
+  async resumeSeat(input: {
+    participantId: string;
+    seatKeyHash: string;
+    guestId: string;
+    newSeatKeyHash: string;
+    displayName: string;
+  }): Promise<{ formerHolderGuestId: string | null } | null> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const seat = await tx.quiz_Participant.findFirst({
+          where: { id: input.participantId, seatKeyHash: input.seatKeyHash },
+          select: { holderGuestId: true },
+        });
+        if (seat === null) return null;
+        const { count } = await tx.quiz_Participant.updateMany({
+          where: { id: input.participantId, seatKeyHash: input.seatKeyHash },
+          data: { holderGuestId: input.guestId, seatKeyHash: input.newSeatKeyHash },
+        });
+        if (count === 0) return null;
+        const leaving = [seat.holderGuestId, input.guestId].filter((guestId): guestId is string => guestId !== null);
+        await tx.quiz_Member.deleteMany({ where: { participantId: input.participantId, guestId: { in: leaving } } });
+        await tx.quiz_Member.create({
+          data: { id: newId(), participantId: input.participantId, guestId: input.guestId, displayName: input.displayName },
+        });
+        return { formerHolderGuestId: seat.holderGuestId };
+      });
+    } catch (err) {
+      if (violeLUnicite(err, 'sessionId', 'holderGuestId')) throw new GuestAlreadySeatedError(input.participantId);
+      throw err;
+    }
   }
 
   /** Le membre hérite le `tenantId` par l'extension de cloisonnement (premier niveau). */
@@ -512,35 +614,46 @@ export class PrismaSessionRepository implements SessionRepository {
     });
   }
 
-  /**
-   * Une seule écriture imbriquée depuis le participant : la réponse et
-   * l'incrément réussissent ou échouent ensemble. `update` exige le sélecteur
-   * composite `id_tenantId`, que l'extension ne sait pas poser : il est
-   * fourni ici, et l'extension ajoute de toute façon son `tenantId` à plat.
-   */
-  async enregistrerReponse(answer: NewAnswer): Promise<AnswerRow | null> {
-    const { participantId, ...reponse } = answer;
-    const id = newId();
+  /** One transaction: the score and the answer succeed or fail together, under `lockHeldSeat`. */
+  async enregistrerReponse(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow | null> {
     try {
-      const ligne = await this.prisma.quiz_Participant.update({
-        where: { id_tenantId: { id: participantId, tenantId: getCurrentTenant().tenantId } },
-        data: {
-          score: { increment: answer.points },
-          answers: { create: { id, ...reponse } },
-        },
-        select: { answers: { where: { id }, select: COLONNES_REPONSE } },
+      return await this.prisma.$transaction(async (tx) => {
+        await lockHeldSeat(tx, answer.participantId, condition, { score: { increment: answer.points } });
+        return tx.quiz_Answer.create({ data: { id: newId(), ...answer }, select: COLONNES_REPONSE });
       });
-      const ecrite = ligne.answers[0];
-      if (ecrite === undefined) throw new SessionNotFoundError(`réponse ${id} introuvable après écriture`);
-      return ecrite;
     } catch (err) {
       // ⛔ Rendu `null` et NON laissé remonter : deux doigts sur un téléphone
       // d'élève suffisent à déclencher deux émissions, et un 500 sur un
       // double-appui serait un défaut de produit.
       if (violeLUnicite(err, 'sessionQuestionId', 'participantId')) return null;
-      if (manqueLeParticipant(err)) throw new ParticipantNotFoundError(participantId);
       throw err;
     }
+  }
+
+  /** The previous points are read under the lock, so that the score moves by the right difference. */
+  async rewriteAnswer(answer: NewAnswer, condition: { seatHolder: string | null }): Promise<AnswerRow> {
+    const { participantId, sessionQuestionId } = answer;
+    return this.prisma.$transaction(async (tx) => {
+      await lockHeldSeat(tx, participantId, condition, { updatedAt: new Date() });
+      const previous = await tx.quiz_Answer.findFirst({ where: { sessionQuestionId, participantId }, select: COLONNES_REPONSE });
+      const row = previous === null
+        ? await tx.quiz_Answer.create({ data: { id: newId(), ...answer }, select: COLONNES_REPONSE })
+        : await this.overwrite(tx, previous.id, answer);
+      const difference = answer.points - (previous?.points ?? 0);
+      if (difference !== 0) {
+        await tx.quiz_Participant.updateMany({ where: { id: participantId }, data: { score: { increment: difference } } });
+      }
+      return row;
+    });
+  }
+
+  private async overwrite(tx: AnswerWrites, answerId: string, answer: NewAnswer): Promise<AnswerRow> {
+    const { authorGuestId, optionId, value, isCorrect, elapsedMs, points } = answer;
+    await tx.quiz_Answer.updateMany({
+      where: { id: answerId },
+      data: { authorGuestId, optionId, value, isCorrect, elapsedMs, points, answeredAt: new Date() },
+    });
+    return { ...answer, id: answerId };
   }
 
   async answersFor(sessionQuestionId: string): Promise<readonly AnswerRow[]> {

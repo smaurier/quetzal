@@ -12,6 +12,8 @@ import {
   SessionNotFoundError,
   TimeLimitUnresolvableError,
 } from '../domain/errors.js';
+import { evaluationSettings } from '../domain/evaluation-settings.js';
+import type { EvaluationTiming } from '../domain/evaluation-timings.js';
 import { resoudreLeDelai } from '../domain/time-limit.js';
 import { peutPasserA } from '../domain/session-status.js';
 import type { SessionMode } from '../domain/session-mode.js';
@@ -88,12 +90,22 @@ export class ManageSessionUseCase {
     defaultTimeLimit: number | null;
     guestLocale?: string | null;
     rosterId?: string | null;
+    evaluationTiming?: EvaluationTiming | null;
+    globalTimeLimit?: number | null;
+    allowGoBack?: boolean;
     createdBy: string;
   }): Promise<Session> {
     const banque = await this.banks.findById(input.deckId);
     if (banque === null) throw new BankNotFoundError(input.deckId);
     const rosterId = input.rosterId ?? null;
     if (rosterId !== null && (await this.rosters.findById(rosterId)) === null) throw new RosterNotFoundError(rosterId);
+    const evaluation = evaluationSettings({
+      mode: input.mode,
+      rosterId,
+      timing: input.evaluationTiming ?? null,
+      globalTimeLimit: input.globalTimeLimit ?? null,
+      allowGoBack: input.allowGoBack ?? false,
+    });
 
     // Boucle de réessai plutôt qu'un seul tirage : deux séances qui
     // partageraient un code enverraient deux classes voisines dans la même
@@ -114,6 +126,7 @@ export class ManageSessionUseCase {
           joinCode,
           createdBy: input.createdBy,
           ...(rosterId === null ? {} : { rosterId }),
+          ...(evaluation === null ? {} : { evaluation }),
         });
       } catch (erreur) {
         // La lecture ci-dessus ne protège pas d'une séance créée entre-temps :
@@ -156,6 +169,7 @@ export class ManageSessionUseCase {
         mode: session.mode,
         questionTimeLimit: question.timeLimit,
         sessionDefault: session.defaultTimeLimit,
+        ...(session.evaluation === null ? {} : { evaluationTiming: session.evaluation.timing }),
       });
       if (delai.kind === 'refuse') {
         throw new TimeLimitUnresolvableError(question.rank, delai.raison);

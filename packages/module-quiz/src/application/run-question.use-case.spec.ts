@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { EventBus } from '@quetzal/core';
 import {
+  GestureNotAllowedError,
   InvalidSessionTransitionError,
   NoQuestionLeftError,
   NoQuestionOpenError,
@@ -420,5 +421,18 @@ describe('RunQuestionUseCase, temps restant', () => {
     const { useCase } = build(T0);
 
     expect(useCase.restantMs(frozenQuestionOf(1, { openedAt: new Date(T0), deadlineAt: null }))).toBeNull();
+  });
+});
+
+/** Spec of step 2, E13: in an evaluation each student moves on alone, the teacher never opens a question. */
+describe('RunQuestionUseCase, evaluation', () => {
+  it('refuses to open the next question of an evaluation, and opens nothing', async () => {
+    const { sessions, useCase } = build();
+    sessions.add(sessionOf({
+      status: 'en-cours', mode: 'evaluation', rosterId: 'roster-1',
+      evaluation: { timing: 'global', globalTimeLimit: 600, allowGoBack: false },
+    }));
+    await expect(useCase.openNext({ sessionId: 'session-1' })).rejects.toThrow(GestureNotAllowedError);
+    expect((await sessions.findById('session-1'))?.questions.every((q) => q.openedAt === null)).toBe(true);
   });
 });

@@ -18,7 +18,8 @@ import {
 import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
-import { clesProfondes } from './testing/doublures-ws.js';
+import { EvaluationMessages } from './evaluation-messages.js';
+import { clesProfondes, copiesOver } from './testing/doublures-ws.js';
 
 const INVITES: Record<string, { guestId: string; displayName: string }> = {
   'jeton-ana': { guestId: 'g-ana', displayName: 'Ana' },
@@ -80,6 +81,7 @@ describe('QuizGateway (intégration)', () => {
         { provide: RunQuestionUseCase, useValue: new RunQuestionUseCase(sessions, horloge) },
         { provide: SessionReportUseCase, useValue: new SessionReportUseCase(sessions) },
         { provide: ClaimStudentUseCase, useValue: new ClaimStudentUseCase(sessions, new FakeRosterRepository()) },
+        { provide: EvaluationMessages, useValue: copiesOver(sessions) },
       ],
     }).compile();
 
