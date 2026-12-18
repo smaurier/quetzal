@@ -47,14 +47,10 @@ export function violeLUnicite(err: unknown, ...champs: readonly string[]): boole
 const PAR_ARRIVEE = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
 
 /**
- * Un participant absent (ou d'un autre locataire) fait échouer l'écriture
- * imbriquée de `enregistrerReponse` en P2025, modèle nommé dans
- * `meta.modelName` (mesuré contre Postgres). Toute autre P2025 est une panne.
+ * Une ligne absente (ou d'un autre locataire) fait échouer une écriture imbriquée
+ * en P2025, modèle nommé dans `meta.modelName` (mesuré contre Postgres). Toute
+ * autre P2025 est une panne.
  */
-export function manqueLeParticipant(err: unknown): boolean {
-  return manque(err, 'Quiz_Participant');
-}
-
 export function manqueLaSession(err: unknown): boolean {
   return manque(err, 'Quiz_Session');
 }
