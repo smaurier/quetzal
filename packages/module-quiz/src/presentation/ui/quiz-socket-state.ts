@@ -114,6 +114,8 @@ export interface EtatQuiz {
   /** Spec of step 2: the student's copy, in an evaluation. */
   copy: CopieEnCours | null;
   copyRefusal: string | null;
+  /** A gesture of the copy is in flight: the buttons wait for its answer. */
+  copyPending: boolean;
   /** The last answer the server saved, never whether it is right (E8). */
   saved: { sessionQuestionId: string; dansLaGrace: boolean } | null;
   /** E9: the name moved to a reloaded device. */
@@ -135,6 +137,7 @@ export const ETAT_INITIAL: EtatQuiz = {
   released: false,
   copy: null,
   copyRefusal: null,
+  copyPending: false,
   saved: null,
   moved: false,
   resuming: false,
@@ -248,11 +251,12 @@ export function reduireQuiz(etat: EtatQuiz, evenement: EvenementQuiz): EtatQuiz 
         ...etat,
         copy: { ...evenement.payload, echeanceMs: echeanceLocale(evenement.recuA, evenement.payload.remainingMs) },
         copyRefusal: null,
+        copyPending: false,
       };
     case 'attempt-refused':
-      return { ...etat, copyRefusal: evenement.payload.reason };
+      return { ...etat, copyRefusal: evenement.payload.reason, copyPending: false };
     case 'attempt-sent':
-      return { ...etat, copyRefusal: null };
+      return { ...etat, copyRefusal: null, copyPending: true };
     case 'answer-saved':
       return { ...etat, saved: evenement.payload, refusal: null };
     case 'seat-moved':
