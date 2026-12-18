@@ -19,6 +19,8 @@ export function actionPrincipale(
     case 'terminee':
       return null;
     case 'en-cours':
+      // Spec de l'étape 2, E13 : en évaluation, chaque élève avance seul.
+      if (session.mode === 'evaluation') return null;
       if (question !== null) return 'close';
       return toutesJouees(session, closed) ? null : 'next';
   }
@@ -32,7 +34,8 @@ export interface EtatAffiche {
     | 'statusQuestionOpen'
     | 'statusQuestionClosed'
     | 'statusAllPlayed'
-    | 'statusFinished';
+    | 'statusFinished'
+    | 'statusEvaluationRunning';
   valeurs: Record<string, number>;
 }
 
@@ -49,6 +52,7 @@ export function etatDeSeance(
     case 'terminee':
       return { cle: 'statusFinished', valeurs: {} };
     case 'en-cours':
+      if (session.mode === 'evaluation') return { cle: 'statusEvaluationRunning', valeurs: {} };
       if (question !== null) return { cle: 'statusQuestionOpen', valeurs: { rank: question.rank, total } };
       if (closed === null) return { cle: 'statusStarted', valeurs: {} };
       if (toutesJouees(session, closed)) return { cle: 'statusAllPlayed', valeurs: { total } };
