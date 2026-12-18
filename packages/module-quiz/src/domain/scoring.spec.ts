@@ -36,6 +36,18 @@ describe('pointsPour, mode controle', () => {
   });
 });
 
+/**
+ * Spec of step 2, E1: an evaluation is scored like a test, one point or none. Its time limit, per
+ * question or global, decides whether an answer is still accepted, never what it is worth.
+ */
+describe('pointsPour, evaluation mode', () => {
+  it('gives one point to a right answer and none to a wrong one, even under a time limit', () => {
+    const timed = { mode: 'evaluation' as const, openedAt: 0, deadlineAt: 20_000 };
+    expect(pointsPour(timed, { isCorrect: true, arriveeMs: 1_000 })).toBe(1);
+    expect(pointsPour(timed, { isCorrect: false, arriveeMs: 1_000 })).toBe(0);
+  });
+});
+
 describe('pointsPour, mode defi', () => {
   // Vingt secondes, le cas courant.
   const defi = { mode: 'defi' as const, openedAt: 0, deadlineAt: 20_000 };
