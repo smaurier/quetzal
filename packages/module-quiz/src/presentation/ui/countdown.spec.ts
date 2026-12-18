@@ -65,3 +65,13 @@ describe('jalonAtteint', () => {
     expect(jalonAtteint(null, null)).toBeNull();
   });
 });
+
+/** Spec of step 2, § 7: an evaluation announces its own milestones, in minutes. */
+describe('jalonAtteint, with given milestones', () => {
+  it('announces the milestones it is given, the lowest one crossed', () => {
+    const minutes = [600, 300, 60] as const;
+    expect(jalonAtteint(599, 601, minutes)).toBe(600);
+    expect(jalonAtteint(59, 400, minutes)).toBe(60);
+    expect(jalonAtteint(500, 550, minutes)).toBeNull();
+  });
+});
