@@ -12,7 +12,11 @@ const ligne = (overrides: Partial<LigneSession> = {}): LigneSession => ({
   maxParticipants: 6,
   joinCode: 'ABCD1234',
   defaultTimeLimit: 20,
+  evaluationTiming: null,
+  globalTimeLimit: null,
+  allowGoBack: false,
   guestLocale: null,
+  finishedAt: null,
   questions: [],
   participants: [],
   ...overrides,
@@ -33,6 +37,24 @@ describe('lireSession', () => {
 
   it('leve une erreur de domaine sur un mode inconnu', () => {
     expect(() => lireSession(ligne({ mode: 'tournoi' }))).toThrow(SessionNotFoundError);
+  });
+
+  /** Spec of step 2, § 5: an evaluation carries its settings, any other session none. */
+  it('reads the settings of an evaluation, and none for another mode', () => {
+    const evaluation = lireSession(ligne({ mode: 'evaluation', evaluationTiming: 'global', globalTimeLimit: 600, allowGoBack: true }));
+    expect(evaluation.evaluation).toEqual({ timing: 'global', globalTimeLimit: 600, allowGoBack: true });
+    expect(lireSession(ligne()).evaluation).toBeNull();
+  });
+
+  it('raises a domain error on an unknown timing', () => {
+    expect(() => lireSession(ligne({ mode: 'evaluation', evaluationTiming: 'libre' }))).toThrow(SessionNotFoundError);
+  });
+
+  /** E6: a copy closes when its session ends, with the grace after that instant. */
+  it('reads when the session ended', () => {
+    const end = new Date(1_700_000_000_000);
+    expect(lireSession(ligne({ status: 'terminee', finishedAt: end })).finishedAt).toEqual(end);
+    expect(lireSession(ligne()).finishedAt).toBeNull();
   });
 
   it('leve une erreur de domaine sur un mode de reponse inconnu', () => {

@@ -133,6 +133,21 @@ describe('the evaluation tables and their constraints (integration)', () => {
     });
   });
 
+  it('lets the session repository write an evaluation and read its settings back', async () => {
+    const { tenantId, ownerId } = await seedTenant();
+    await inTenant(tenantId, ownerId, async () => {
+      const deck = await new PrismaQuestionBankRepository().create({ name: 'Vocabulaire', isTemplate: false, createdBy: ownerId, questions: [] });
+      const repo = new PrismaSessionRepository();
+      const created = await repo.create({
+        deckId: deck.id, mode: 'evaluation', maxParticipants: 60, defaultTimeLimit: null, guestLocale: null,
+        joinCode: 'EVALREAD', createdBy: ownerId,
+        evaluation: { timing: 'global', globalTimeLimit: 1_800, allowGoBack: true },
+      });
+      expect(created.evaluation).toEqual({ timing: 'global', globalTimeLimit: 1_800, allowGoBack: true });
+      expect((await repo.findById(created.id))?.evaluation).toEqual(created.evaluation);
+    });
+  });
+
   it('keeps one line per question seen, and removes the copy with its participant', async () => {
     const { tenantId, ownerId } = await seedTenant();
     await inTenant(tenantId, ownerId, async () => {
