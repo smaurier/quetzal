@@ -1,4 +1,23 @@
 import type { Server, Socket } from 'socket.io';
+import { AnswerInAttemptUseCase } from '../../application/answer-in-attempt.use-case.js';
+import { AttemptNavigationUseCase } from '../../application/attempt-navigation.use-case.js';
+import { SeatKeyUseCase } from '../../application/seat-key.use-case.js';
+import { StartAttemptUseCase } from '../../application/start-attempt.use-case.js';
+import { FakeAttemptRepository } from '../../application/testing/fake-attempt-repository.js';
+import type { FakeSessionRepository } from '../../application/testing/fake-repositories.js';
+import { FakeRosterRepository } from '../../application/testing/fake-roster-repository.js';
+import { FakeSeatKeys } from '../../application/testing/fake-seat-keys.js';
+import { EvaluationMessages } from '../evaluation-messages.js';
+
+/** The gestures of a copy over the doubles, for a gateway whose test is about something else. */
+export function copiesOver(sessions: FakeSessionRepository, rosters = new FakeRosterRepository(), now = () => Date.now()) {
+  const attempts = new FakeAttemptRepository(sessions);
+  return new EvaluationMessages(
+    new StartAttemptUseCase(sessions, rosters, attempts, now),
+    new AttemptNavigationUseCase(sessions, attempts, now),
+    new AnswerInAttemptUseCase(sessions, attempts, now),
+    new SeatKeyUseCase(sessions, rosters, new FakeSeatKeys()));
+}
 
 /** A socket the server reaches through `fetchSockets()`: what it was told, and whether it was cut. */
 export function remoteSocket(guestId: string) {

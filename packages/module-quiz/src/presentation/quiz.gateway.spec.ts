@@ -16,7 +16,7 @@ import { FakeRosterRepository } from '../application/testing/fake-roster-reposit
 import type { AnswerRow, NewAnswer } from '../domain/ports/session.repository.js';
 import { QuizBroadcaster } from './quiz.broadcaster.js';
 import { QuizGateway } from './quiz.gateway.js';
-import { clesProfondes, fakeServer, fauxSocket } from './testing/doublures-ws.js';
+import { clesProfondes, copiesOver, fakeServer, fauxSocket } from './testing/doublures-ws.js';
 
 const T0 = 1_700_000_000_000;
 const salle = rooms.session('quiz', 'session-1');
@@ -44,7 +44,8 @@ function monter(options: {
     new RunQuestionUseCase(sessions, horloge),
     manage,
     diffuseur,
-    new ClaimStudentUseCase(sessions, new FakeRosterRepository()));
+    new ClaimStudentUseCase(sessions, new FakeRosterRepository()),
+    copiesOver(sessions));
   passerelle.afterInit(server);
   return { sessions, passerelle, emis };
 }
@@ -384,7 +385,8 @@ describe('QuizGateway, attachement', () => {
       new RunQuestionUseCase(sessions, () => T0),
       new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), new FakeRosterRepository()),
       diffuseur,
-      new ClaimStudentUseCase(sessions, new FakeRosterRepository()));
+      new ClaimStudentUseCase(sessions, new FakeRosterRepository()),
+      copiesOver(sessions));
     const { emis, server } = fakeServer();
 
     passerelle.afterInit(server);

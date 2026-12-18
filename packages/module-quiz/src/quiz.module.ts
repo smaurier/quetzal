@@ -28,6 +28,7 @@ import { PrismaRosterRepository } from './infrastructure/prisma-roster.repositor
 import { PrismaSessionRepository } from './infrastructure/prisma-session.repository.js';
 import { BankController } from './presentation/bank.controller.js';
 import { EvaluationController } from './presentation/evaluation.controller.js';
+import { EvaluationMessages } from './presentation/evaluation-messages.js';
 import { QuizImageController, QUIZ_IMAGE_STORE } from './presentation/image.controller.js';
 import { QuizBroadcaster } from './presentation/quiz.broadcaster.js';
 import { QuizGateway } from './presentation/quiz.gateway.js';
@@ -140,6 +141,7 @@ const horlogeMurale: Horloge = () => Date.now();
       inject: [QUIZ_SESSIONS],
     },
     QuizBroadcaster,
+    EvaluationMessages,
     QuizGateway,
   ],
 })
