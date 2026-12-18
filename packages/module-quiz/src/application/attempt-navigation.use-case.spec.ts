@@ -43,12 +43,12 @@ const frise = (view: { questions: readonly { sessionQuestionId: string; seen: bo
 describe('AttemptNavigationUseCase, linear copy', () => {
   it('opens the first question, then moves on, leaving the skipped one unanswered', async () => {
     const { useCase, at } = await build(LINEAR);
-    const first = await useCase.next(LUCAS);
+    const first = await useCase.next({ ...LUCAS, fromQuestionId: null });
     expect(first.current?.question.id).toBe('sq-1');
     expect(first.remainingMs).toBe(600_000);
 
     at(5_000);
-    const second = await useCase.next(LUCAS);
+    const second = await useCase.next({ ...LUCAS, fromQuestionId: 'sq-1' });
     expect(second.current?.question.id).toBe('sq-2');
     expect(frise(second)).toEqual(['sq-1:seen', 'sq-2:seen,current', 'sq-3:-']);
     expect(second.remainingMs).toBe(595_000);
@@ -56,31 +56,62 @@ describe('AttemptNavigationUseCase, linear copy', () => {
 
   it('gives each question its own deadline under a per-question timing, accommodation included', async () => {
     const { useCase, at } = await build(PER_QUESTION, { kind: 'one_third' });
-    await useCase.next(LUCAS);
+    await useCase.next({ ...LUCAS, fromQuestionId: null });
     at(10_000);
     expect((await useCase.view(LUCAS)).remainingMs).toBe(16_667);
   });
 
   it('moves past a question whose own time ran out, without anyone closing it', async () => {
     const { useCase, at } = await build(PER_QUESTION);
-    await useCase.next(LUCAS);
+    await useCase.next({ ...LUCAS, fromQuestionId: null });
     at(25_000);
     expect((await useCase.view(LUCAS)).current).toBeNull();
-    expect((await useCase.next(LUCAS)).current?.question.id).toBe('sq-2');
+    expect((await useCase.next({ ...LUCAS, fromQuestionId: 'sq-1' })).current?.question.id).toBe('sq-2');
   });
 
   it('closes the last question and opens nothing, until the copy is handed in', async () => {
     const { useCase } = await build(LINEAR);
-    for (let step = 0; step < 4; step += 1) await useCase.next(LUCAS);
+    for (const leaving of [null, 'sq-1', 'sq-2', 'sq-3']) await useCase.next({ ...LUCAS, fromQuestionId: leaving });
     const end = await useCase.view(LUCAS);
     expect(end.current).toBeNull();
     expect(end.closure).toEqual({ kind: 'open' });
     expect(frise(end)).toEqual(['sq-1:seen', 'sq-2:seen', 'sq-3:seen']);
   });
 
+  /**
+   * Independent review of 18/12: `next` closed whatever was open. A double tap, or a message
+   * replayed on reconnection, skipped a question for good. It names the question it leaves now.
+   */
+  it('moves on once for a double tap: a « next » that names a question already left does nothing', async () => {
+    const { useCase } = await build(LINEAR);
+    await useCase.next({ ...LUCAS, fromQuestionId: null });
+    await useCase.next({ ...LUCAS, fromQuestionId: null });
+    await useCase.next({ ...LUCAS, fromQuestionId: 'sq-1' });
+    const replayed = await useCase.next({ ...LUCAS, fromQuestionId: 'sq-1' });
+    expect(replayed.current?.question.id).toBe('sq-2');
+    expect(frise(replayed)).toEqual(['sq-1:seen', 'sq-2:seen,current', 'sq-3:-']);
+  });
+
+  /** Independent review of 18/12: a question that ran out while the student was away left no way forward. */
+  it('catches a linear copy up past a question that ran out while the student was away', async () => {
+    const { useCase, at } = await build(PER_QUESTION);
+    await useCase.next({ ...LUCAS, fromQuestionId: null });
+    at(25_000);
+    expect((await useCase.catchUp(LUCAS)).current?.question.id).toBe('sq-2');
+    at(26_000);
+    expect((await useCase.catchUp(LUCAS)).current?.question.id).toBe('sq-2');
+  });
+
+  it('catches up nothing before the first question, nor on a copy that goes back', async () => {
+    const linear = await build(LINEAR);
+    expect((await linear.useCase.catchUp(LUCAS)).current).toBeNull();
+    const free = await build(FREE);
+    expect((await free.useCase.catchUp(LUCAS)).current).toBeNull();
+  });
+
   it('refuses going to a question or flagging it without going back', async () => {
     const { useCase } = await build(LINEAR);
-    await useCase.next(LUCAS);
+    await useCase.next({ ...LUCAS, fromQuestionId: null });
     await expect(useCase.show({ ...LUCAS, sessionQuestionId: 'sq-3' })).rejects.toThrow(GestureNotAllowedError);
     await expect(useCase.flag({ ...LUCAS, sessionQuestionId: 'sq-1', flagged: true })).rejects.toThrow(GestureNotAllowedError);
   });
@@ -104,7 +135,7 @@ describe('AttemptNavigationUseCase, going back', () => {
   it('refuses a question of another session, and the linear « next »', async () => {
     const { useCase } = await build(FREE);
     await expect(useCase.show({ ...LUCAS, sessionQuestionId: 'sq-elsewhere' })).rejects.toThrow(QuestionNotFoundError);
-    await expect(useCase.next(LUCAS)).rejects.toThrow(GestureNotAllowedError);
+    await expect(useCase.next({ ...LUCAS, fromQuestionId: null })).rejects.toThrow(GestureNotAllowedError);
   });
 
   it('flags only a question already shown', async () => {
@@ -140,7 +171,7 @@ describe('AttemptNavigationUseCase, closing and the view', () => {
 
   it('gives back the student its own saved answer, never whether it is right', async () => {
     const { sessions, useCase } = await build(LINEAR);
-    await useCase.next(LUCAS);
+    await useCase.next({ ...LUCAS, fromQuestionId: null });
     await sessions.rewriteAnswer({
       sessionQuestionId: 'sq-1', participantId: 'p-lucas', authorGuestId: 'g-1',
       optionId: 'o-juste-1', value: null, isCorrect: true, elapsedMs: 900, points: 1,
