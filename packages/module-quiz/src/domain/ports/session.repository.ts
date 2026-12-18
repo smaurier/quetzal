@@ -159,6 +159,22 @@ export interface SessionRepository {
    */
   releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean>;
 
+  /** Spec of step 2, E9: the key's hash, on the seat of that holder only. A release clears it. */
+  setSeatKeyHash(input: { participantId: string; holderGuestId: string; seatKeyHash: string }): Promise<boolean>;
+  findSeatByKeyHash(input: { sessionId: string; seatKeyHash: string }): Promise<StudentSeat | null>;
+  /**
+   * E9: passes the seat to a new device on the condition that its key is still that one (one winner),
+   * renews the key and swaps the former holder's member for the new device's. `null` when the key
+   * changed first. Throws `GuestAlreadySeatedError` when the new device already holds another name.
+   */
+  resumeSeat(input: {
+    participantId: string;
+    seatKeyHash: string;
+    guestId: string;
+    newSeatKeyHash: string;
+    displayName: string;
+  }): Promise<{ formerHolderGuestId: string | null } | null>;
+
   /**
    * Écrit la réponse ET ajoute `answer.points` au score, en une seule écriture.
    * Rend `null` quand le participant a déjà répondu (l'unicité vit en base),

@@ -213,6 +213,8 @@ export class FakeSessionRepository implements SessionRepository {
   private readonly sessions = new Map<string, Session>();
   private readonly answers: AnswerRow[] = [];
   private readonly membres = new Map<string, Map<string, string>>();
+  /** Spec of step 2, E9: the hash of each seat's key, by participant. */
+  private readonly seatKeys = new Map<string, string>();
 
   add(session: Session): void {
     this.sessions.set(session.id, structuredClone(session));
@@ -473,7 +475,43 @@ export class FakeSessionRepository implements SessionRepository {
     if (session === undefined || seat?.holderGuestId !== input.holderGuestId) return false;
     this.setHolder(session.id, input.participantId, null);
     this.membres.get(input.participantId)?.delete(input.holderGuestId);
+    this.seatKeys.delete(input.participantId);
     return true;
+  }
+
+  async setSeatKeyHash(input: { participantId: string; holderGuestId: string; seatKeyHash: string }): Promise<boolean> {
+    const seat = this.sessionOfSeat(input.participantId)?.seats.find((s) => s.participantId === input.participantId);
+    if (seat?.holderGuestId !== input.holderGuestId) return false;
+    this.seatKeys.set(input.participantId, input.seatKeyHash);
+    return true;
+  }
+
+  async findSeatByKeyHash(input: { sessionId: string; seatKeyHash: string }): Promise<StudentSeat | null> {
+    const seat = this.sessions.get(input.sessionId)?.seats
+      .find((candidate) => this.seatKeys.get(candidate.participantId) === input.seatKeyHash);
+    return seat === undefined ? null : { ...seat };
+  }
+
+  async resumeSeat(input: {
+    participantId: string;
+    seatKeyHash: string;
+    guestId: string;
+    newSeatKeyHash: string;
+    displayName: string;
+  }): Promise<{ formerHolderGuestId: string | null } | null> {
+    const session = this.sessionOfSeat(input.participantId);
+    const seat = session?.seats.find((candidate) => candidate.participantId === input.participantId);
+    if (session === undefined || seat === undefined || this.seatKeys.get(input.participantId) !== input.seatKeyHash) return null;
+    if (session.seats.some((candidate) => candidate.participantId !== input.participantId && candidate.holderGuestId === input.guestId)) {
+      throw new GuestAlreadySeatedError(seat.studentId);
+    }
+    this.setHolder(session.id, input.participantId, input.guestId);
+    this.seatKeys.set(input.participantId, input.newSeatKeyHash);
+    const members = this.membres.get(input.participantId) ?? new Map<string, string>();
+    if (seat.holderGuestId !== null) members.delete(seat.holderGuestId);
+    members.set(input.guestId, input.displayName);
+    this.membres.set(input.participantId, members);
+    return { formerHolderGuestId: seat.holderGuestId };
   }
 
   private sessionOfSeat(participantId: string): Session | undefined {

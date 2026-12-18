@@ -228,9 +228,13 @@ export function lireSession(ligne: LigneSession): Session {
   };
 }
 
-/** What an answer writes, inside its transaction. */
+/** What a transaction of this repository writes: an answer (E10), or a resumed seat (E9). */
 interface AnswerWrites {
-  quiz_Participant: { updateMany(args: unknown): Promise<{ count: number }> };
+  quiz_Participant: {
+    findFirst(args: unknown): Promise<{ holderGuestId: string | null } | null>;
+    updateMany(args: unknown): Promise<{ count: number }>;
+  };
+  quiz_Member: { create(args: unknown): Promise<unknown>; deleteMany(args: unknown): Promise<unknown> };
   quiz_Answer: {
     create(args: unknown): Promise<AnswerRow>;
     findFirst(args: unknown): Promise<AnswerRow | null>;
@@ -516,13 +520,67 @@ export class PrismaSessionRepository implements SessionRepository {
   async releaseStudentSeat(input: { participantId: string; holderGuestId: string }): Promise<boolean> {
     const { count } = await this.prisma.quiz_Participant.updateMany({
       where: { id: input.participantId, holderGuestId: input.holderGuestId, studentId: { not: null } },
-      data: { holderGuestId: null },
+      data: { holderGuestId: null, seatKeyHash: null },
     });
     if (count === 0) return false;
     await this.prisma.quiz_Member.deleteMany({
       where: { participantId: input.participantId, guestId: input.holderGuestId },
     });
     return true;
+  }
+
+  async setSeatKeyHash(input: { participantId: string; holderGuestId: string; seatKeyHash: string }): Promise<boolean> {
+    const { count } = await this.prisma.quiz_Participant.updateMany({
+      where: { id: input.participantId, holderGuestId: input.holderGuestId, studentId: { not: null } },
+      data: { seatKeyHash: input.seatKeyHash },
+    });
+    return count > 0;
+  }
+
+  async findSeatByKeyHash(input: { sessionId: string; seatKeyHash: string }): Promise<StudentSeat | null> {
+    const ligne = await this.prisma.quiz_Participant.findFirst({
+      where: { sessionId: input.sessionId, seatKeyHash: input.seatKeyHash, studentId: { not: null } },
+      include: { members: { orderBy: PAR_ARRIVEE } },
+    });
+    if (ligne === null || ligne.studentId === null) return null;
+    return { participantId: ligne.id, studentId: ligne.studentId, holderGuestId: ligne.holderGuestId };
+  }
+
+  /**
+   * ⛔ The conditional write on the key IS the lock: of two devices resuming with one key, the second
+   * finds it renewed and gets `null`. A release empties the key with the holder, so a released
+   * device never resumes.
+   */
+  async resumeSeat(input: {
+    participantId: string;
+    seatKeyHash: string;
+    guestId: string;
+    newSeatKeyHash: string;
+    displayName: string;
+  }): Promise<{ formerHolderGuestId: string | null } | null> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const seat = await tx.quiz_Participant.findFirst({
+          where: { id: input.participantId, seatKeyHash: input.seatKeyHash },
+          select: { holderGuestId: true },
+        });
+        if (seat === null) return null;
+        const { count } = await tx.quiz_Participant.updateMany({
+          where: { id: input.participantId, seatKeyHash: input.seatKeyHash },
+          data: { holderGuestId: input.guestId, seatKeyHash: input.newSeatKeyHash },
+        });
+        if (count === 0) return null;
+        const leaving = [seat.holderGuestId, input.guestId].filter((guestId): guestId is string => guestId !== null);
+        await tx.quiz_Member.deleteMany({ where: { participantId: input.participantId, guestId: { in: leaving } } });
+        await tx.quiz_Member.create({
+          data: { id: newId(), participantId: input.participantId, guestId: input.guestId, displayName: input.displayName },
+        });
+        return { formerHolderGuestId: seat.holderGuestId };
+      });
+    } catch (err) {
+      if (violeLUnicite(err, 'sessionId', 'holderGuestId')) throw new GuestAlreadySeatedError(input.participantId);
+      throw err;
+    }
   }
 
   /** Le membre hérite le `tenantId` par l'extension de cloisonnement (premier niveau). */
