@@ -20,6 +20,7 @@ describe('SessionController, séance liée à une classe, par HTTP', () => {
   let base: string;
   let sessions: FakeSessionRepository;
   let server: ReturnType<typeof fakeServer>;
+  let rosters: FakeRosterRepository;
 
   beforeAll(async () => {
     await import('@nestjs/platform-express');
@@ -30,7 +31,8 @@ describe('SessionController, séance liée à une classe, par HTTP', () => {
     const banks = new FakeQuestionBankRepository();
     banks.add(bankOf(1));
     const clock = () => T0;
-    const manage = new ManageSessionUseCase(sessions, banks, new FakeRosterRepository());
+    rosters = new FakeRosterRepository();
+    const manage = new ManageSessionUseCase(sessions, banks, rosters);
     const broadcaster = new QuizBroadcaster(manage, new SessionReportUseCase(sessions));
     server = fakeServer();
     broadcaster.attach(server.server);
@@ -65,6 +67,16 @@ describe('SessionController, séance liée à une classe, par HTTP', () => {
     });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> & { error?: string } };
   }
+
+  /** Spec of step 2, E3: the settings of an evaluation reach the use case, which judges them. */
+  it('creates an evaluation with its settings', async () => {
+    const rosterId = (await rosters.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
+    const r = await call('POST', '', {
+      deckId: 'bank-1', mode: 'evaluation', maxParticipants: 60, defaultTimeLimit: null, rosterId,
+      evaluationTiming: 'global', globalTimeLimit: 1_200, allowGoBack: true,
+    });
+    expect([r.status, r.body['evaluation']]).toEqual([201, { timing: 'global', globalTimeLimit: 1_200, allowGoBack: true }]);
+  });
 
   it('répond 404 roster_not_found_error à une séance créée sur une classe inconnue', async () => {
     const r = await call('POST', '', {
