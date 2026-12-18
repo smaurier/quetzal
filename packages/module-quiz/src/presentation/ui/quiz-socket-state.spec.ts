@@ -281,3 +281,52 @@ describe('reduireQuiz, le choix du nom dans une séance liée', () => {
     expect([next.released, next.participantId]).toEqual([true, null]);
   });
 });
+
+/** Spec of step 2: the copy of a student, as its screen holds it. */
+describe('reduireQuiz, evaluation copy', () => {
+  const copy = {
+    timing: 'global' as const,
+    allowGoBack: true,
+    closure: { kind: 'open' as const },
+    remainingMs: 120_000,
+    questions: [{ sessionQuestionId: 'q1', rank: 1, seen: true, answered: false, flagged: false, current: true }],
+    current: { question: question({ timeLimitResolved: null, deadlineAt: null }), answer: null },
+  };
+
+  it('holds the copy with a local zero computed from the duration, never from an instant', () => {
+    const next = reduireQuiz(ETAT_INITIAL, { type: 'attempt', payload: copy, recuA: 5_000 });
+    expect(next.copy?.echeanceMs).toBe(125_000);
+    expect(next.copy?.current?.question.sessionQuestionId).toBe('q1');
+  });
+
+  it('has no local zero without a time limit', () => {
+    const next = reduireQuiz(ETAT_INITIAL, { type: 'attempt', payload: { ...copy, remainingMs: null }, recuA: 5_000 });
+    expect(next.copy?.echeanceMs).toBeNull();
+  });
+
+  it('keeps a refused gesture until the next one leaves, and clears it on a new copy', () => {
+    const refused = reduireQuiz(ETAT_INITIAL, { type: 'attempt-refused', payload: { reason: 'AttemptClosedError' } });
+    expect(refused.copyRefusal).toBe('AttemptClosedError');
+    expect(reduireQuiz(refused, { type: 'attempt-sent' }).copyRefusal).toBeNull();
+    expect(reduireQuiz(refused, { type: 'attempt', payload: copy, recuA: 0 }).copyRefusal).toBeNull();
+  });
+
+  it('notes which answer was saved last', () => {
+    const saved = reduireQuiz(ETAT_INITIAL, { type: 'answer-saved', payload: { sessionQuestionId: 'q1', dansLaGrace: false } });
+    expect(saved.saved).toEqual({ sessionQuestionId: 'q1', dansLaGrace: false });
+    expect(reduireQuiz(saved, { type: 'answer-sent' }).saved).toBeNull();
+  });
+
+  /** E9: the name moved to the reloaded device; this one has none left. */
+  it('takes the device out when its name moved elsewhere', () => {
+    const seated: EtatQuiz = { ...ETAT_INITIAL, participantId: 'participant-lucas' };
+    const next = reduireQuiz(seated, { type: 'seat-moved' });
+    expect([next.moved, next.participantId]).toEqual([true, null]);
+  });
+
+  it('waits while a key is tried, and lets the student pick a name when it is refused', () => {
+    const resuming = reduireQuiz(ETAT_INITIAL, { type: 'resume-sent' });
+    expect(resuming.resuming).toBe(true);
+    expect(reduireQuiz(resuming, { type: 'resume-refused' }).resuming).toBe(false);
+  });
+});
