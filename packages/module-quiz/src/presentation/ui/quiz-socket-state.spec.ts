@@ -330,3 +330,17 @@ describe('reduireQuiz, evaluation copy', () => {
     expect(reduireQuiz(resuming, { type: 'resume-refused' }).resuming).toBe(false);
   });
 });
+
+/** Independent review of 18/12: a gesture in flight keeps the buttons from sending it twice. */
+describe('reduireQuiz, gesture in flight', () => {
+  it('marks a gesture in flight until the copy or a refusal comes back', () => {
+    const sent = reduireQuiz(ETAT_INITIAL, { type: 'attempt-sent' });
+    expect(sent.copyPending).toBe(true);
+    expect(reduireQuiz(sent, { type: 'attempt-refused', payload: { reason: 'X' } }).copyPending).toBe(false);
+    const copy = {
+      timing: 'none' as const, allowGoBack: false, closure: { kind: 'open' as const }, remainingMs: null,
+      questions: [], current: null,
+    };
+    expect(reduireQuiz(sent, { type: 'attempt', payload: copy, recuA: 0 }).copyPending).toBe(false);
+  });
+});
