@@ -32,6 +32,7 @@ import {
   SessionWithoutRosterError,
   SeatNotHeldError,
   RosterInUseError,
+  InvalidEvaluationSettingsError,
 } from './errors';
 
 /**
@@ -73,6 +74,7 @@ describe('erreurs du domaine quiz', () => {
     new SessionWithoutRosterError('s-1'),
     new SeatNotHeldError('p-1'),
     new RosterInUseError('la classe r-1'),
+    new InvalidEvaluationSettingsError('timing missing'),
   ];
 
   it('heritent toutes de DomainError', () => {
