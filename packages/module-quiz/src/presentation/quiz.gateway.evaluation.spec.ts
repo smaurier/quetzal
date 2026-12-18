@@ -1,0 +1,189 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { rooms } from '@quetzal/core';
+import { AnswerInAttemptUseCase } from '../application/answer-in-attempt.use-case.js';
+import { AnswerQuestionUseCase } from '../application/answer-question.use-case.js';
+import { AttemptNavigationUseCase } from '../application/attempt-navigation.use-case.js';
+import { ClaimStudentUseCase } from '../application/claim-student.use-case.js';
+import { JoinSessionUseCase } from '../application/join-session.use-case.js';
+import { ManageSessionUseCase } from '../application/manage-session.use-case.js';
+import { RunQuestionUseCase } from '../application/run-question.use-case.js';
+import { SeatKeyUseCase } from '../application/seat-key.use-case.js';
+import { SessionReportUseCase } from '../application/session-report.use-case.js';
+import { StartAttemptUseCase } from '../application/start-attempt.use-case.js';
+import { FakeAttemptRepository } from '../application/testing/fake-attempt-repository.js';
+import {
+  FakeQuestionBankRepository,
+  FakeSessionRepository,
+  frozenQuestionOf,
+  sessionOf,
+} from '../application/testing/fake-repositories.js';
+import { FakeRosterRepository } from '../application/testing/fake-roster-repository.js';
+import { FakeSeatKeys } from '../application/testing/fake-seat-keys.js';
+import { EvaluationMessages } from './evaluation-messages.js';
+import { QuizBroadcaster } from './quiz.broadcaster.js';
+import { QuizGateway } from './quiz.gateway.js';
+import { clesProfondes, fakeServer, fauxSocket, remoteSocket } from './testing/doublures-ws.js';
+
+const T0 = 1_700_000_000_000;
+const room = rooms.session('quiz', 'session-1');
+const guest = (guestId: string) => ({ role: 'guest', guestId, displayName: 'Invité', sessionId: 'session-1' });
+const LEAKS = ['isCorrect', 'points', 'score', 'acceptedAnswers', 'regles'];
+
+/** Spec of step 2, E8, E9 and E12: the copy goes to the student's subgroup, and never tells a result. */
+describe('QuizGateway, evaluation', () => {
+  let sessions: FakeSessionRepository;
+  let gateway: QuizGateway;
+  let broadcaster: QuizBroadcaster;
+  let server: ReturnType<typeof fakeServer>;
+  let lucasId: string;
+
+  beforeEach(async () => {
+    sessions = new FakeSessionRepository();
+    const rosters = new FakeRosterRepository();
+    const rosterId = (await rosters.create({ name: 'Seconde B', createdBy: 'user-elda' })).id;
+    lucasId = (await rosters.addStudent(rosterId, {
+      firstName: 'Lucas', lastName: 'M.', nameKey: 'lucas m.', extraTime: { kind: 'one_third' },
+    })).id;
+    sessions.add(sessionOf({
+      id: 'session-1', rosterId, status: 'en-cours', mode: 'evaluation', participants: [], seats: [],
+      evaluation: { timing: 'global', globalTimeLimit: 600, allowGoBack: false },
+      questions: [1, 2].map((rank) => frozenQuestionOf(rank, { id: `sq-${rank}`, timeLimitResolved: null })),
+    }));
+    const attempts = new FakeAttemptRepository(sessions);
+    const clock = () => T0;
+    const manage = new ManageSessionUseCase(sessions, new FakeQuestionBankRepository(), rosters);
+    broadcaster = new QuizBroadcaster(manage, new SessionReportUseCase(sessions));
+    server = fakeServer();
+    broadcaster.attach(server.server);
+    gateway = new QuizGateway(
+      new JoinSessionUseCase(sessions),
+      new AnswerQuestionUseCase(sessions, clock),
+      new RunQuestionUseCase(sessions, clock),
+      manage,
+      broadcaster,
+      new ClaimStudentUseCase(sessions, rosters),
+      new EvaluationMessages(
+        new StartAttemptUseCase(sessions, rosters, attempts, clock),
+        new AttemptNavigationUseCase(sessions, attempts, clock),
+        new AnswerInAttemptUseCase(sessions, attempts, clock),
+        new SeatKeyUseCase(sessions, rosters, new FakeSeatKeys())));
+    gateway.afterInit(server.server);
+  });
+
+  async function seated(guestId = 'g-1') {
+    const device = fauxSocket(guest(guestId));
+    await gateway.handleConnection(device.socket);
+    await gateway.handleClaim({ studentId: lucasId }, device.socket);
+    const participantId = String(device.socket.data.participantId);
+    return { ...device, participantId };
+  }
+
+  function lastCopy(participantId: string) {
+    const sent = server.emis.filter((e) => e.event === 'attempt' && e.room === rooms.subgroup('quiz', 'session-1', participantId));
+    return sent.at(-1)?.payload as {
+      closure: { kind: string; reason?: string };
+      remainingMs: number | null;
+      current: { question: { sessionQuestionId: string } } | null;
+    } | undefined;
+  }
+
+  it('hands the device a seat key once it holds its name', async () => {
+    const { emis } = await seated();
+    expect(emis).toContainEqual({ event: 'seat-key', payload: { seatKey: 'key-1' } });
+  });
+
+  it('opens the copy at its first question on « Commencer », for that device only, and never says what is right', async () => {
+    const { socket, participantId } = await seated();
+
+    await gateway.handleStartAttempt({}, socket);
+
+    const copy = lastCopy(participantId);
+    expect(copy?.current?.question.sessionQuestionId).toBe('sq-1');
+    expect(copy?.remainingMs).toBe(800_000);
+    const keys = clesProfondes(copy);
+    for (const leaked of LEAKS) expect(keys.has(leaked), leaked).toBe(false);
+    expect(server.emis.filter((e) => e.event === 'attempt' && e.room === room)).toEqual([]);
+  });
+
+  it('moves on, and refuses a gesture the settings do not offer, to that socket only', async () => {
+    const { socket, emis, participantId } = await seated();
+    await gateway.handleStartAttempt({}, socket);
+
+    await gateway.handleNext({}, socket);
+    expect(lastCopy(participantId)?.current?.question.sessionQuestionId).toBe('sq-2');
+
+    await gateway.handleShowQuestion({ sessionQuestionId: 'sq-1' }, socket);
+    expect(emis.at(-1)).toEqual({ event: 'attempt-refused', payload: { reason: 'GestureNotAllowedError' } });
+  });
+
+  it('saves an evaluation answer and says only that it is saved', async () => {
+    const { socket, emis } = await seated();
+    await gateway.handleStartAttempt({}, socket);
+
+    await gateway.handleAnswer({ sessionQuestionId: 'sq-1', optionId: 'o-juste-1' }, socket);
+
+    expect(emis.at(-1)).toEqual({ event: 'answer-saved', payload: { sessionQuestionId: 'sq-1', dansLaGrace: false } });
+    expect(server.emis.filter((e) => e.event === 'answer-result')).toEqual([]);
+  });
+
+  it('hands the copy in', async () => {
+    const { socket, participantId } = await seated();
+    await gateway.handleStartAttempt({}, socket);
+
+    await gateway.handleSubmit({}, socket);
+
+    expect(lastCopy(participantId)?.closure).toEqual({ kind: 'closed', reason: 'submitted' });
+  });
+
+  it('gives a reloaded device its name back with its key, and tells and cuts the device it leaves', async () => {
+    const old = await seated('g-old');
+    await gateway.handleStartAttempt({}, old.socket);
+    const formerDevice = remoteSocket('g-old');
+    server.roomSockets.set(rooms.subgroup('quiz', 'session-1', old.participantId), [formerDevice]);
+    const reloaded = fauxSocket(guest('g-new'));
+    await gateway.handleConnection(reloaded.socket);
+
+    await gateway.handleResume({ seatKey: 'key-1' }, reloaded.socket);
+
+    expect(reloaded.socket.data.participantId).toBe(old.participantId);
+    expect(reloaded.emis).toContainEqual({ event: 'seat-key', payload: { seatKey: 'key-2' } });
+    expect(reloaded.emis).toContainEqual(expect.objectContaining({ event: 'attempt' }));
+    expect([formerDevice.told, formerDevice.cut]).toEqual([['seat-moved'], true]);
+  });
+
+  it('refuses a wrong key to that socket only, without seating it', async () => {
+    await seated('g-old');
+    const stranger = fauxSocket(guest('g-new'));
+    await gateway.handleConnection(stranger.socket);
+
+    await gateway.handleResume({ seatKey: 'forged' }, stranger.socket);
+
+    expect(stranger.emis.at(-1)).toEqual({ event: 'resume-refused', payload: { reason: 'SeatKeyRejectedError' } });
+    expect(stranger.socket.data.participantId).toBeUndefined();
+  });
+
+  it('gives its copy back to a student who reconnects', async () => {
+    const first = await seated();
+    await gateway.handleStartAttempt({}, first.socket);
+    const again = fauxSocket(guest('g-1'));
+
+    await gateway.handleConnection(again.socket);
+
+    expect(again.emis).toContainEqual(expect.objectContaining({ event: 'attempt' }));
+  });
+
+  it('tells the room no score, and no ranking at the end', async () => {
+    const { socket } = await seated();
+    await gateway.handleStartAttempt({}, socket);
+    await gateway.handleAnswer({ sessionQuestionId: 'sq-1', optionId: 'o-juste-1' }, socket);
+
+    await broadcaster.sessionChanged('session-1');
+    await sessions.setStatus('session-1', 'terminee');
+    await broadcaster.sessionFinished('session-1');
+
+    const changed = server.emis.filter((e) => e.event === 'session-changed').at(-1)?.payload as { participants: { score: number }[] };
+    expect(changed.participants.map((p) => p.score)).toEqual([0]);
+    const finished = server.emis.filter((e) => e.event === 'session-finished').at(-1)?.payload as { classement: unknown[] };
+    expect(finished.classement).toEqual([]);
+  });
+});
