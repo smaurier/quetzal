@@ -8,7 +8,6 @@ import {
   type EtatQuiz,
   type EvenementQuiz,
 } from './quiz-socket-state.js';
-import { EMPTY_QUEUE, enqueue, settle } from './answer-queue.js';
 import { forgetSeatKey, keepSeatKey, readSeatKey, type SeatKeyStore } from './seat-key-storage.js';
 
 /** The tab's storage, or none: reading `sessionStorage` itself throws when site data is blocked. */
@@ -44,8 +43,6 @@ export interface QuizSocketState extends EtatQuiz {
 export function useQuizSocket(options: { sessionId: string; guestToken?: string }): QuizSocketState {
   const [etat, dispatch] = useReducer(reduireQuiz, ETAT_INITIAL);
   const socketRef = useRef<Socket | null>(null);
-  // Relecture du 18/12 : un enregistrement à la fois, sinon deux saisies rapides arrivent dans le désordre.
-  const answers = useRef(EMPTY_QUEUE);
   const [, force] = useState(0);
 
   useEffect(() => {
@@ -66,11 +63,6 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
       force((n) => n + 1);
 
       const recu = (evenement: EvenementQuiz): void => dispatch(evenement);
-      const release = (): void => {
-        const { queue, send } = settle(answers.current);
-        answers.current = queue;
-        if (send !== null) socket?.emit('answer', send);
-      };
       const store = tabStore();
       // Spec de l'étape 2, E9 : une seule tentative par connexion avec la clé gardée.
       let keyTried = false;
@@ -79,8 +71,6 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
       // rend une coupure wifi invisible.
       socket.on('state', (payload: Extract<EvenementQuiz, { type: 'state' }>['payload']) => {
         recu({ type: 'state', payload, recuA: Date.now() });
-        // Une reconnexion a pu perdre l'enregistrement en vol : celui qui attendait part.
-        release();
         // Spec de l'étape 2, E9 : revenu sans place dans une séance liée, l'appareil essaie sa clé
         // avant de faire rechoisir un nom.
         if (payload.participantId !== null || payload.session.roster === null || keyTried) return;
@@ -99,14 +89,9 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
         recu({ type: 'question-closed', payload }));
       socket.on('session-finished', (payload: Extract<EvenementQuiz, { type: 'session-finished' }>['payload']) =>
         recu({ type: 'session-finished', payload }));
-      socket.on('answer-result', (payload: Extract<EvenementQuiz, { type: 'answer-result' }>['payload']) => {
-        recu({ type: 'answer-result', payload });
-        release();
-      });
-      socket.on('answer-refused', (payload: { reason: string }) => {
-        recu({ type: 'answer-refused', payload });
-        release();
-      });
+      socket.on('answer-result', (payload: Extract<EvenementQuiz, { type: 'answer-result' }>['payload']) =>
+        recu({ type: 'answer-result', payload }));
+      socket.on('answer-refused', (payload: { reason: string }) => recu({ type: 'answer-refused', payload }));
       socket.on('claim-refused', (payload: { reason: string }) => recu({ type: 'claim-refused', payload }));
       socket.on('seat-released', () => {
         forgetSeatKey(store, options.sessionId);
@@ -124,10 +109,8 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
       socket.on('attempt', (payload: Extract<EvenementQuiz, { type: 'attempt' }>['payload']) =>
         recu({ type: 'attempt', payload, recuA: Date.now() }));
       socket.on('attempt-refused', (payload: { reason: string }) => recu({ type: 'attempt-refused', payload }));
-      socket.on('answer-saved', (payload: { sessionQuestionId: string; dansLaGrace: boolean }) => {
-        recu({ type: 'answer-saved', payload });
-        release();
-      });
+      socket.on('answer-saved', (payload: { sessionQuestionId: string; dansLaGrace: boolean }) =>
+        recu({ type: 'answer-saved', payload }));
     })();
 
     return () => {
@@ -139,9 +122,7 @@ export function useQuizSocket(options: { sessionId: string; guestToken?: string 
 
   function repondre(message: unknown): void {
     dispatch({ type: 'answer-sent' });
-    const { queue, send } = enqueue(answers.current, message);
-    answers.current = queue;
-    if (send !== null) socketRef.current?.emit('answer', send);
+    socketRef.current?.emit('answer', message);
   }
 
   function claim(studentId: string): void {

@@ -169,9 +169,15 @@ note pourra s'ajouter sans rien casser.
   minuteur et sans bouton : à la reconnexion, la suivante s'ouvre.
 - **Un geste sur une copie close rend la copie close**, et non un refus seul :
   au zéro de la dernière question, l'écran restait dessus.
-- **Un enregistrement à la fois** : deux saisies rapides pouvaient arriver dans
-  le désordre et laisser l'ancienne valeur. Le navigateur attend l'accusé du
-  précédent et n'envoie que la dernière en attente.
+- **Les messages d'un appareil s'appliquent dans l'ordre où il les envoie** :
+  la passerelle traitait en parallèle les messages d'un même appareil, et une
+  écriture lente laissait l'ancienne réponse en base. Ils s'enchaînent désormais
+  par appareil, réponses et gestes compris. Une file côté navigateur, essayée
+  d'abord, perdait la dernière valeur d'une question quand l'élève passait à la
+  suivante (seconde relecture du 18/12) : retirée.
+- **Chaque geste reçoit une réponse** : une copie close qui ne se relisait plus,
+  nom libéré entre-temps, laissait les boutons en attente pour toujours ;
+  l'appareil est désormais coupé.
 
 ### E6. Rendre sa copie, et la fin de l'épreuve
 
@@ -398,6 +404,11 @@ TDD strict, commits `test:` avant `feat:` (`CLAUDE.md` § 5). En rouge d'abord :
 
 - En temps par question, souffler hors ligne entre deux questions (E4).
 - La clé perdue à la fermeture de l'onglet (E9).
+- Une réponse envoyée pendant une coupure du réseau peut se perdre, comme dans
+  le quiz actuel : l'écran ne dit « Réponse enregistrée » qu'à l'accusé du
+  serveur, et l'élève voit donc qu'elle n'est pas partie.
+- L'enchaînement des messages tient sur une seule instance de l'API, ce qui est
+  le cas aujourd'hui (Render, une instance).
 - Les gestes de navigation (suivante, aller à, marquer, remettre) relisent le
   porteur du nom sans le verrouiller, au contraire des réponses (E10). Un
   appareil libéré dans les millisecondes d'un geste pourrait encore ouvrir ou

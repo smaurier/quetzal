@@ -37,6 +37,19 @@ interface SocketData {
   participantId?: string;
   /** Read at the connection: an evaluation answer goes to the copy, not to the room's question. */
   mode?: string;
+  /** The copy messages of this socket, chained in the order they arrived. */
+  copyChain?: Promise<void>;
+}
+
+/**
+ * Second independent review of 18/12: socket.io delivers one device's messages in order, but the
+ * handlers ran concurrently, and a slow save could land after the next one. Chained per socket, a
+ * device's saves and gestures apply in the order it sent them. One API instance: enough here.
+ */
+function inOrder(data: SocketData, work: () => Promise<void>): Promise<void> {
+  const done = (data.copyChain ?? Promise.resolve()).then(work, work);
+  data.copyChain = done.catch(() => undefined);
+  return done;
 }
 
 /** Spec of step 2: the gestures of a copy take the socket's whole identity, never the message's. */
@@ -255,8 +268,12 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
   }
 
   /** A refusal goes to this socket only; the copy, to the student's subgroup (spec of step 2, E12). */
-  private async copyGesture(client: Socket, run: (holder: CopyHolder) => Promise<AttemptView>): Promise<void> {
+  private copyGesture(client: Socket, run: (holder: CopyHolder) => Promise<AttemptView>): Promise<void> {
     const data = client.data as SocketData;
+    return inOrder(data, () => this.runGesture(client, data, run));
+  }
+
+  private async runGesture(client: Socket, data: SocketData, run: (holder: CopyHolder) => Promise<AttemptView>): Promise<void> {
     const holder = holderOf(data);
     if (holder === null) return;
     let view: AttemptView;
@@ -269,7 +286,7 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
       }
       // Relecture du 18/12 : un refus nu laissait l'écran sur la question ; la copie close, elle, se lit.
       if (err instanceof AttemptClosedError) {
-        await this.pushCopy(holder);
+        await this.pushCopy(client, data, holder);
         return;
       }
       if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: geste de copie en échec');
@@ -279,11 +296,17 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
     this.broadcaster.attemptChanged(holder.sessionId, holder.participantId, copiePourEleve(view));
   }
 
-  private async pushCopy(holder: CopyHolder): Promise<void> {
+  /** Every gesture gets an answer: a screen left without one keeps its buttons waiting forever. */
+  private async pushCopy(client: Socket, data: SocketData, holder: CopyHolder): Promise<void> {
     try {
       this.broadcaster.attemptChanged(holder.sessionId, holder.participantId, copiePourEleve(await this.copies.view(holder)));
     } catch (err) {
+      if (err instanceof SeatNotHeldError) {
+        this.cutReleasedDevice(client, data);
+        return;
+      }
       if (!(err instanceof DomainError)) logger.error({ err, sessionId: holder.sessionId }, 'quiz: copie illisible');
+      client.emit('attempt-refused', { reason: raisonDe(err) });
     }
   }
 
@@ -360,11 +383,12 @@ export class QuizGateway implements OnGatewayInit, OnGatewayConnection {
       return;
     }
     if (data.mode === 'evaluation') {
-      await this.answerInCopy(client, data, {
+      const answer = {
         sessionQuestionId: message.data.sessionQuestionId,
         ...(message.data.optionId === undefined ? {} : { optionId: message.data.optionId }),
         ...(message.data.value === undefined ? {} : { value: message.data.value }),
-      });
+      };
+      await inOrder(data, () => this.answerInCopy(client, data, answer));
       return;
     }
 
